@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/batch_calendar_grid.dart';
 import '../widgets/widgets.dart';
@@ -213,6 +215,7 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
       storeIds: [_selectedStore!.id],
       dates: _selectedDates.toList()..sort(),
       promoterId: _selectedPromoter?.id,
+      supervisorId: ApiService.currentUser?.id,
       startTime: startStr,
       endTime: endStr,
       breakTimings: _breakController.text.trim().isEmpty ? null : _breakController.text.trim(),
@@ -225,10 +228,20 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
     setState(() => _isSaving = false);
 
     if (createdCount > 0) {
+      unawaited(NotificationService.show(
+        title: 'Shifts scheduled',
+        body: 'Added $createdCount shift${createdCount == 1 ? '' : 's'} at ${_selectedStore!.storeName}.',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Scheduled $createdCount shifts at ${_selectedStore!.storeName}.')),
       );
       Navigator.pop(context, true);
+    } else if (createdCount == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('All selected shifts already exist for this store and campaign.'),
+        ),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

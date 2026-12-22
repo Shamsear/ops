@@ -55,10 +55,11 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     });
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final supFilter = widget.supervisor.role == 'OPS_ADMIN' ? null : widget.supervisor.id;
       final results = await Future.wait([
         ApiService.getLiveDashboard(date: today),
-        ApiService.getDrops(date: today),
-        ApiService.getCollections(date: today),
+        ApiService.getDrops(date: today, supervisorId: supFilter),
+        ApiService.getCollections(date: today, supervisorId: supFilter),
       ]);
 
       final dashData = results[0] as Map<String, dynamic>;
@@ -74,6 +75,12 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
         _myDrops = results[1] as List<LogisticsDropItem>;
         _myCollections = results[2] as List<LogisticsCollectionItem>;
         _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
@@ -542,13 +549,25 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                 ),
                 IconButton(
                   icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
-                  tooltip: 'Call lead',
-                  onPressed: () => _makeCall(store.supervisorPhone),
+                  tooltip: (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                      ? 'Call store'
+                      : 'Call supervisor',
+                  onPressed: () => _makeCall(
+                    (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                        ? store.storeContactPhone!
+                        : store.supervisorPhone,
+                  ),
                 ),
                 IconButton(
                   icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: t.success),
-                  tooltip: 'WhatsApp lead',
-                  onPressed: () => _openWhatsApp(store.supervisorPhone),
+                  tooltip: (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                      ? 'WhatsApp store'
+                      : 'WhatsApp supervisor',
+                  onPressed: () => _openWhatsApp(
+                    (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                        ? store.storeContactPhone!
+                        : store.supervisorPhone,
+                  ),
                 ),
               ],
             ),
@@ -603,6 +622,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                                   promoterId: p.promoterId,
                                   promoterName: p.promoterName,
                                   promoterPhone: p.promoterPhone,
+                                  projectId: proj.projectId,
                                   storeId: store.storeId,
                                   storeName: store.storeName,
                                 ),

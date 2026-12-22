@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -29,6 +31,7 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
     'Al Ain',
     'Ras Al Khaimah',
     'Fujairah',
+    'Umm Al Quwain',
   ];
 
   static const List<String> _statusOptions = [
@@ -160,6 +163,10 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
     setState(() => _isSaving = false);
 
     if (badge != null) {
+      unawaited(NotificationService.show(
+        title: 'Badge application submitted',
+        body: '$promoterName · ${_selectedStore!.storeName}',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Badge application submitted for $promoterName.')),
       );

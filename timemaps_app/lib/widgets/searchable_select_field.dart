@@ -337,10 +337,18 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                 onSubmitted: (val) {
                   final clean = val.trim();
                   if (clean.isEmpty) return;
-                  if (filtered.isNotEmpty) {
-                    widget.onSelected(filtered.first.value);
+                  final lower = clean.toLowerCase();
+                  final exactMatch = filtered
+                      .where((o) =>
+                          o.label.toLowerCase() == lower ||
+                          o.value.toString().toLowerCase() == lower)
+                      .firstOrNull;
+                  if (exactMatch != null) {
+                    widget.onSelected(exactMatch.value);
                   } else if (widget.allowCustomValue) {
                     _handleCustomSelect(clean);
+                  } else if (filtered.isNotEmpty) {
+                    widget.onSelected(filtered.first.value);
                   }
                 },
               ),

@@ -28,6 +28,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
     'Al Ain',
     'Ras Al Khaimah',
     'Fujairah',
+    'Umm Al Quwain',
   ];
 
   List<StoreModel> _allStores = [];
@@ -61,6 +62,12 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       setState(() {
         _allStores = stores;
         _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
@@ -345,13 +352,28 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                     icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
                     tooltip: 'Call store manager',
                     onPressed: () async {
-                      final uri = Uri.parse('tel:${store.contactPhone}');
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri);
-                      } else if (mounted) {
+                      final cleanPhone = store.contactPhone!.replaceAll(RegExp(r'[^0-9+]'), '');
+                      if (cleanPhone.isEmpty) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Unable to call ${store.contactPhone}.')),
+                          const SnackBar(content: Text('No valid phone number available.')),
                         );
+                        return;
+                      }
+                      final uri = Uri.parse('tel:$cleanPhone');
+                      try {
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        } else if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Unable to call ${store.contactPhone}.')),
+                          );
+                        }
+                      } catch (_) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text('Unable to call ${store.contactPhone}.')),
+                          );
+                        }
                       }
                     },
                   ),

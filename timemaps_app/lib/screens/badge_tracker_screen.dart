@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import 'create_badge_page.dart';
@@ -9,6 +10,16 @@ import 'create_badge_page.dart';
 class BadgeTrackerScreen extends StatefulWidget {
   final bool isEmbedded;
   const BadgeTrackerScreen({super.key, this.isEmbedded = false});
+
+  /// Maps a badge workflow status string onto the 3-step visual progress bar:
+  /// `0` = Rejected, `1` = Docs ready / Submitted / HR, `2` = Security, `3` = Approved.
+  static int stageIndexForStatus(String status) {
+    final s = status.toLowerCase();
+    if (s.contains('rejected')) return 0;
+    if (s.contains('approved')) return 3;
+    if (s.contains('security')) return 2;
+    return 1;
+  }
 
   @override
   State<BadgeTrackerScreen> createState() => _BadgeTrackerScreenState();
@@ -29,9 +40,10 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
 
   static const List<String> _filterTabs = [
     'All',
+    'Documents ready for collection',
+    'Submitted',
     'Pending with HR',
     'Pending with security',
-    'Documents ready for collection',
     'Approved',
     'Rejected',
   ];
@@ -70,6 +82,12 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
         _allBadges = badges;
         _isLoading = false;
       });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -80,6 +98,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
   }
 
   void _onSearchChanged(String val) {
+    setState(() {});
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 220), () {
       if (mounted) setState(() => _searchQuery = val.trim().toLowerCase());
@@ -272,15 +291,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
   }
 
   Widget _buildBadgeCard(BadgeModel badge, AppTokens t) {
-    final s = badge.status.toLowerCase();
-    int stage = 1;
-    if (s.contains('security') || s.contains('ready')) {
-      stage = 2;
-    } else if (s.contains('approved')) {
-      stage = 3;
-    } else if (s.contains('rejected')) {
-      stage = 0;
-    }
+    final stage = BadgeTrackerScreen.stageIndexForStatus(badge.status);
 
     return AppCard(
       padding: EdgeInsets.zero,
@@ -490,18 +501,27 @@ class _BadgeUpdateSheetState extends State<_BadgeUpdateSheet> {
       _isSaving = true;
       _errorText = null;
     });
+    final cleanBadgeNo = _badgeNoController.text.trim();
+    final cleanNotes = _notesController.text.trim();
     final ok = await ApiService.updateBadgeStatus(
       widget.badge.id,
       _selectedStatus,
-      badgeNumber: _badgeNoController.text.trim().isEmpty ? null : _badgeNoController.text.trim(),
-      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+      badgeNumber: cleanBadgeNo.isEmpty ? null : cleanBadgeNo,
+      notes: cleanNotes.isEmpty ? null : cleanNotes,
+      clearBadgeNumber: cleanBadgeNo.isEmpty,
+      clearNotes: cleanNotes.isEmpty,
     );
     if (!mounted) return;
     if (ok) {
+      final statusLabel = StatusBadge.formatStatusLabel(_selectedStatus);
+      unawaited(NotificationService.show(
+        title: 'Badge pass updated',
+        body: '${widget.badge.promoterName} is now $statusLabel.',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.badge.promoterName} updated to ${StatusBadge.formatStatusLabel(_selectedStatus)}.',
+            '${widget.badge.promoterName} updated to $statusLabel.',
           ),
         ),
       );

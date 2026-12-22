@@ -98,7 +98,7 @@ class AppCard extends StatelessWidget {
     Widget current = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: cardColor,
+        color: onTap != null ? null : cardColor,
         borderRadius: borderRadius,
         border: cardBorder != BorderSide.none ? Border.fromBorderSide(cardBorder) : null,
       ),
@@ -107,7 +107,7 @@ class AppCard extends StatelessWidget {
 
     if (onTap != null) {
       current = Material(
-        color: Colors.transparent,
+        color: cardColor,
         borderRadius: borderRadius,
         child: InkWell(
           onTap: onTap,

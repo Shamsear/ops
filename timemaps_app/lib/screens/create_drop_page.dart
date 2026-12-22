@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -169,6 +171,10 @@ class _CreateDropPageState extends State<CreateDropPage> {
     setState(() => _isSaving = false);
 
     if (success) {
+      unawaited(NotificationService.show(
+        title: 'Drop dispatched',
+        body: '${_selectedStore!.storeName} · ${DateFormat('d MMM').format(_dropDate)}',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Drop dispatched to ${_selectedStore!.storeName}.')),
       );

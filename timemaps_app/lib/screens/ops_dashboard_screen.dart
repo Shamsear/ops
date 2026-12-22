@@ -54,6 +54,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     'Al Ain',
     'Ras Al Khaimah',
     'Fujairah',
+    'Umm Al Quwain',
   ];
 
   late int _currentNavIndex;
@@ -152,7 +153,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
       final startStr = DateFormat('yyyy-MM-dd').format(_stripDays.first);
       final endStr = DateFormat('yyyy-MM-dd').format(_stripDays.last);
-      ApiService.getCampaignCountsForRange(startStr, endStr).then((counts) {
+      ApiService.getCampaignCountsForRange(startStr, endStr)
+          .catchError((_) => <String, int>{})
+          .then((counts) {
         if (mounted) {
           setState(() => _weeklyCampaignCounts = counts);
         }
@@ -163,6 +166,12 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         _kpis = (data['kpis'] as Map<String, dynamic>?) ?? {};
         _allLiveStores = (data['live_stores'] as List<LiveStoreHub>?) ?? [];
         _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
@@ -185,6 +194,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   }
 
   void _onSearchChanged(String val) {
+    setState(() {});
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 220), () {
       if (mounted) {
@@ -298,9 +308,20 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       }
     }
 
+    final dropsByEmirate =
+        (_kpis['pending_drops_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
+    final colsByEmirate =
+        (_kpis['pending_collections_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
+    final dropsCount = _selectedEmirate == 'All'
+        ? ((_kpis['pending_drops'] as num?)?.toInt() ?? 0)
+        : (dropsByEmirate[_selectedEmirate] ?? 0);
+    final colsCount = _selectedEmirate == 'All'
+        ? ((_kpis['pending_collections'] as num?)?.toInt() ?? 0)
+        : (colsByEmirate[_selectedEmirate] ?? 0);
+
     return AppScreenScaffold(
       title: 'Live Ops',
-      subtitle: isToday ? 'Today · $dateShort' : dateShort,
+      subtitle: '${isToday ? 'Today · $dateShort' : dateShort}${ApiService.isPreviewMode ? ' · Sample preview' : ''}',
       bottomClearance: false,
       onRefresh: () => _loadDashboardData(isUserPull: true),
       actions: [
@@ -387,13 +408,13 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                 KpiStripItem(label: 'Staff', value: '${distinctStaff.length}'),
                 KpiStripItem(
                   label: 'Drops',
-                  value: '${_kpis['pending_drops'] ?? 0}',
-                  valueColor: ((_kpis['pending_drops'] ?? 0) as int? ?? 0) > 0 ? t.warning : t.textPrimary,
+                  value: '$dropsCount',
+                  valueColor: dropsCount > 0 ? t.warning : t.textPrimary,
                 ),
                 KpiStripItem(
                   label: 'Collect',
-                  value: '${_kpis['pending_collections'] ?? 0}',
-                  valueColor: ((_kpis['pending_collections'] ?? 0) as int? ?? 0) > 0 ? t.accent : t.textPrimary,
+                  value: '$colsCount',
+                  valueColor: colsCount > 0 ? t.accent : t.textPrimary,
                 ),
               ],
             ),
@@ -663,6 +684,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                               promoterId: p.promoterId,
                               promoterName: p.promoterName,
                               promoterPhone: p.promoterPhone,
+                              projectId: project.projectId,
                               storeId: store.storeId,
                               storeName: store.storeName,
                             ),

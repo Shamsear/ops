@@ -22,6 +22,7 @@ class _CreateStorePageState extends State<CreateStorePage> {
     'Al Ain',
     'Ras Al Khaimah',
     'Fujairah',
+    'Umm Al Quwain',
   ];
 
   final _storeNameController = TextEditingController();
@@ -121,7 +122,7 @@ class _CreateStorePageState extends State<CreateStorePage> {
         smnContact: _nullIfEmpty(_smnContactController.text),
         merchandiserLead: _nullIfEmpty(_merchandiserLeadController.text),
         branchCode: _nullIfEmpty(_branchCodeController.text),
-        locationAddress: _cityController.text.trim(),
+        locationAddress: _nullIfEmpty(_cityController.text),
         contactPerson: _nullIfEmpty(_contactPersonController.text),
         contactPhone: _nullIfEmpty(_contactPhoneController.text),
       );
@@ -136,7 +137,7 @@ class _CreateStorePageState extends State<CreateStorePage> {
         smnContact: _nullIfEmpty(_smnContactController.text),
         merchandiserLead: _nullIfEmpty(_merchandiserLeadController.text),
         branchCode: _nullIfEmpty(_branchCodeController.text),
-        locationAddress: _cityController.text.trim(),
+        locationAddress: _nullIfEmpty(_cityController.text),
         contactPerson: _nullIfEmpty(_contactPersonController.text),
         contactPhone: _nullIfEmpty(_contactPhoneController.text),
       );

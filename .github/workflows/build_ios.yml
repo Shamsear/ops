@@ -5,6 +5,10 @@ on:
   push:
     branches: [ main, master ]
 
+env:
+  # Set to 'false' before production / App Store / Play Store release.
+  ENABLE_DEMO_PERSONAS: 'true'
+
 jobs:
   build-ios:
     name: Build iOS IPA
@@ -37,7 +41,7 @@ jobs:
           cd ..
           
           # Attempt flutter build ios with no codesigning
-          if ! flutter build ios --release --no-codesign; then
+          if ! flutter build ios --release --no-codesign --dart-define=ENABLE_DEMO_PERSONAS="${{ env.ENABLE_DEMO_PERSONAS }}"; then
             echo "Flutter build ios exited, running direct xcodebuild with unsigned overrides..."
             cd ios
             xcodebuild -workspace Runner.xcworkspace \
@@ -104,7 +108,7 @@ jobs:
       - name: Build Android Release APK
         run: |
           cd timemaps_app
-          flutter build apk --release
+          flutter build apk --release --dart-define=ENABLE_DEMO_PERSONAS="${{ env.ENABLE_DEMO_PERSONAS }}"
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4

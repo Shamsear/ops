@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../screens/login_screen.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'app_button.dart';
@@ -29,8 +30,7 @@ Future<void> confirmAndSignOut(BuildContext context) async {
   );
 
   if (confirmed == true && context.mounted) {
-    ApiService.currentUser = null;
-    ApiService.authToken = null;
+    ApiService.exitPreviewMode();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginScreen()),
       (_) => false,
@@ -90,9 +90,20 @@ void showOperatorProfileSheet(BuildContext context) {
                           overflow: TextOverflow.ellipsis,
                         ),
                         const SizedBox(height: 6),
-                        StatusBadge(
-                          label: formatRoleLabel(user?.role ?? 'OPS_ADMIN'),
-                          variant: StatusVariant.info,
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: [
+                            StatusBadge(
+                              label: formatRoleLabel(user?.role ?? 'OPS_ADMIN'),
+                              variant: StatusVariant.info,
+                            ),
+                            if (ApiService.isPreviewMode)
+                              const StatusBadge(
+                                label: 'Sample preview',
+                                variant: StatusVariant.warning,
+                              ),
+                          ],
                         ),
                       ],
                     ),
@@ -138,14 +149,15 @@ void showOperatorProfileSheet(BuildContext context) {
                   );
                 },
               ),
+              const SizedBox(height: 16),
+              const _NotificationsPreferenceRow(),
               const SizedBox(height: 20),
               AppButton.secondary(
                 label: 'Switch account',
                 icon: Icons.switch_account_outlined,
                 onPressed: () {
                   Navigator.pop(ctx);
-                  ApiService.currentUser = null;
-                  ApiService.authToken = null;
+                  ApiService.exitPreviewMode();
                   Navigator.of(context).pushAndRemoveUntil(
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                     (_) => false,
@@ -183,12 +195,116 @@ class OperatorHeaderButton extends StatelessWidget {
         if (user != null) {
           showOperatorProfileSheet(context);
         } else {
-          Navigator.of(context).pushReplacement(
+          Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(builder: (_) => const LoginScreen()),
+            (_) => false,
           );
         }
       },
       icon: InitialsAvatar(name: name, size: 30),
+    );
+  }
+}
+
+class _NotificationsPreferenceRow extends StatefulWidget {
+  const _NotificationsPreferenceRow();
+
+  @override
+  State<_NotificationsPreferenceRow> createState() => _NotificationsPreferenceRowState();
+}
+
+class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow> {
+  bool _loading = true;
+  bool? _enabled;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkStatus();
+  }
+
+  Future<void> _checkStatus() async {
+    final enabled = await NotificationService.areNotificationsEnabled();
+    if (!mounted) return;
+    setState(() {
+      _enabled = enabled;
+      _loading = false;
+    });
+  }
+
+  Future<void> _enable() async {
+    setState(() => _loading = true);
+    final granted = await NotificationService.requestPermission();
+    final updated = await NotificationService.areNotificationsEnabled();
+    if (!mounted) return;
+    setState(() {
+      _enabled = updated ?? granted;
+      _loading = false;
+    });
+    if (granted) {
+      await NotificationService.show(
+        title: 'Notifications enabled',
+        body: 'You will receive alerts for shift, logistics, audit, and badge updates.',
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Notifications are blocked. Enable them in device settings.'),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final statusLabel = _loading
+        ? 'Checking'
+        : (_enabled == true ? 'Enabled' : (_enabled == false ? 'Off' : 'Local only'));
+    final variant = _loading
+        ? StatusVariant.neutral
+        : (_enabled == true ? StatusVariant.success : StatusVariant.warning);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Notifications',
+          style: AppText.label.copyWith(color: t.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Icon(
+              _enabled == true
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_outlined,
+              size: 18,
+              color: t.textSecondary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'On-device alerts',
+                style: AppText.bodySmall.copyWith(color: t.textPrimary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            StatusBadge(label: statusLabel, variant: variant, showDot: _enabled == true),
+            if (!_loading && _enabled == false) ...[
+              const SizedBox(width: 8),
+              AppButton.text(
+                label: 'Enable',
+                autoWidth: true,
+                height: 36,
+                onPressed: _enable,
+              ),
+            ],
+          ],
+        ),
+      ],
     );
   }
 }

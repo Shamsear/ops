@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -169,6 +171,10 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
     setState(() => _isSaving = false);
 
     if (success) {
+      unawaited(NotificationService.show(
+        title: 'Collection booked',
+        body: '${_selectedStore!.storeName} · ${DateFormat('d MMM').format(_collectionDate)}',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Collection booked from ${_selectedStore!.storeName}.')),
       );

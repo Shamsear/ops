@@ -8,16 +8,17 @@ plugins {
 }
 
 android {
-    namespace = "io.flutter.examples.hello_world"
+    namespace = "com.timemaps.app"
     compileSdk = flutter.compileSdkVersion
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_1_8
         targetCompatibility = JavaVersion.VERSION_1_8
     }
 
     defaultConfig {
-        applicationId = "io.flutter.examples.hello_world"
+        applicationId = "com.timemaps.app"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode()
@@ -35,4 +36,8 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
 }

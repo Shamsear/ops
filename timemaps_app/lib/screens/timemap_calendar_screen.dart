@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -28,10 +28,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     'Al Ain',
     'Ras Al Khaimah',
     'Fujairah',
+    'Umm Al Quwain',
   ];
 
   late TabController _tabController;
   bool _isLoading = true;
+  bool _isExporting = false;
   String? _loadError;
   List<LiveStoreHub> _schedules = [];
 
@@ -75,6 +77,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = e.message;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -111,7 +120,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final counts = (data['campaign_counts'] as Map<dynamic, dynamic>?) ?? {};
 
     _chains = ['All', ...distinctChains.where((c) => c != 'All')];
-    _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), v as int));
+    _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
     _matrixStores = rawStores
         .map((s) => StoreModel.fromJson(s as Map<String, dynamic>))
         .toList();
@@ -151,22 +160,90 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     }
   }
 
-  Future<void> _exportExcel() async {
-    final url = Uri.parse(ApiService.excelExportUrl);
+  Future<void> _exportCsv() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
     try {
-      if (await canLaunchUrl(url)) {
-        await launchUrl(url, mode: LaunchMode.externalApplication);
-      } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No app available to open the export link.')),
-        );
-      }
+      final data = await ApiService.getMatrix();
+      final rawStores = (data['stores'] as List<dynamic>?) ?? [];
+      final rawShifts = (data['shifts'] as List<dynamic>?) ?? [];
+      final stores = rawStores
+          .map((s) => StoreModel.fromJson(s as Map<String, dynamic>))
+          .toList();
+      final csv = ApiService.buildScheduleCsv(stores, rawShifts);
+      await Clipboard.setData(ClipboardData(text: csv));
+
+      final dates = rawShifts
+          .map((s) => s['shift_date']?.toString().split('T').first ?? '')
+          .where((d) => d.isNotEmpty)
+          .toList()
+        ..sort();
+      final dateRange = dates.isEmpty
+          ? 'No dated shifts'
+          : (dates.first == dates.last ? dates.first : '${dates.first} to ${dates.last}');
+      final previewLines = csv.split('\n').where((l) => l.isNotEmpty).take(8).join('\n');
+
+      if (!mounted) return;
+      setState(() => _isExporting = false);
+
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final t = ctx.tokens;
+          return AlertDialog(
+            title: const Text('Roster CSV copied'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    '${rawShifts.length} shifts across ${stores.length} stores ($dateRange). Paste into Excel, Google Sheets, or email.',
+                    style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: t.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      border: Border.all(color: t.borderSubtle),
+                    ),
+                    child: SelectableText(
+                      previewLines,
+                      style: AppText.mono.copyWith(fontSize: 11.0, color: t.textPrimary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: csv));
+                  if (ctx.mounted) {
+                    ScaffoldMessenger.of(ctx).showSnackBar(
+                      const SnackBar(content: Text('CSV copied to clipboard again.')),
+                    );
+                  }
+                },
+                child: const Text('Copy CSV'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Done'),
+              ),
+            ],
+          );
+        },
+      );
     } catch (_) {
       if (mounted) {
+        setState(() => _isExporting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             backgroundColor: context.tokens.danger,
-            content: const Text('Failed to start export. Please try again.'),
+            content: const Text('Failed to generate roster CSV. Please try again.'),
           ),
         );
       }
@@ -618,14 +695,15 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Opens the live schedule feed directly in your browser. Chain and emirate filters from the Matrix tab do not limit this export.',
+            'Builds a paginated CSV from the authenticated schedule feed and copies it to your clipboard for Excel or Google Sheets. Matrix filters do not limit this export.',
             style: AppText.bodySmall.copyWith(color: t.textSecondary),
           ),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
-            label: 'Open master export',
+            label: _isExporting ? 'Preparing CSV...' : 'Generate & copy CSV',
             icon: Icons.file_download_outlined,
-            onPressed: _exportExcel,
+            loading: _isExporting,
+            onPressed: _isExporting ? null : _exportCsv,
           ),
         ],
       ),

@@ -52,18 +52,23 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
 
       LiveStoreHub? matchedStore;
       LivePromoterShift? matchedShift;
-      final firstToken = widget.promoterUser.name.trim().toLowerCase().split(' ').first;
+      final normalizedUser = widget.promoterUser.name.trim().toLowerCase();
+      final firstToken = normalizedUser.split(RegExp(r'\s+')).first;
+      final firstTokenMatches = <(LiveStoreHub, LivePromoterShift)>[];
 
+      // Avoid comparing users.id against promoters.id (separate DB sequences).
       for (final s in allStores) {
         for (final p in s.projects) {
           for (final shift in p.promoters) {
-            final matchesId = shift.promoterId == widget.promoterUser.id;
-            final matchesName =
-                firstToken.isNotEmpty && shift.promoterName.toLowerCase().contains(firstToken);
-            if (matchesId || matchesName) {
+            final shiftName = shift.promoterName.trim().toLowerCase();
+            if (normalizedUser.isNotEmpty && shiftName == normalizedUser) {
               matchedStore = s;
               matchedShift = shift;
               break;
+            }
+            if (firstToken.isNotEmpty &&
+                shiftName.split(RegExp(r'\s+')).first == firstToken) {
+              firstTokenMatches.add((s, shift));
             }
           }
           if (matchedShift != null) break;
@@ -71,11 +76,22 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
         if (matchedShift != null) break;
       }
 
+      if (matchedShift == null && firstTokenMatches.length == 1) {
+        matchedStore = firstTokenMatches.first.$1;
+        matchedShift = firstTokenMatches.first.$2;
+      }
+
       if (!mounted) return;
       setState(() {
         _assignedStore = matchedStore;
         _myShift = matchedShift;
         _isLoading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
@@ -416,6 +432,11 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                 ),
                               ),
                           ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Clock-in/out and checklist progress are recorded for this session only and are not yet synced to the server.',
+                          style: AppText.caption.copyWith(color: t.textMuted),
                         ),
                         const SizedBox(height: AppSpacing.md),
 

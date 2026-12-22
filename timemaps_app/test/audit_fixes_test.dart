@@ -1,0 +1,191 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:timemaps_app/models/models.dart';
+import 'package:timemaps_app/screens/badge_tracker_screen.dart';
+import 'package:timemaps_app/services/api_service.dart';
+import 'package:timemaps_app/services/notification_service.dart';
+import 'package:timemaps_app/theme/app_theme.dart';
+import 'package:timemaps_app/widgets/widgets.dart';
+
+void main() {
+  group('ApiService.buildScheduleCsv', () {
+    test('escapes RFC-4180 fields, strips timestamps, and sorts deterministically', () {
+      final stores = [
+        StoreModel(
+          id: 2,
+          storeName: 'Lulu, Al Barsha "Main"',
+          retailer: 'Lulu Hypermarket',
+          emirate: 'Dubai',
+        ),
+        StoreModel(
+          id: 1,
+          storeName: 'Carrefour Mall',
+          retailer: 'Carrefour',
+          emirate: 'Sharjah',
+        ),
+      ];
+
+      final shifts = [
+        {
+          'store_id': 2,
+          'shift_date': '2026-12-22T00:00:00Z',
+          'start_time': '14:00:00',
+          'end_time': '22:00:00',
+          'break_timings': '17:00-17:45',
+          'status': 'SCHEDULED',
+          'notes': 'Line 1\nLine 2',
+          'promoters': {'name': 'Amina Hassan'},
+        },
+        {
+          'store_id': 99,
+          'shift_date': '2026-12-21',
+          'start_time': '10:00:00',
+          'end_time': '18:00:00',
+          'status': 'SCHEDULED',
+        },
+      ];
+
+      final csv = ApiService.buildScheduleCsv(stores, shifts);
+      final lines = csv.trimRight().split('\n');
+
+      expect(lines.first, 'Store,Retailer,Emirate,Date,Promoter,Start,End,Break,Status,Notes');
+      expect(lines[1], 'Store #99,,,2026-12-21,Unassigned,10:00:00,18:00:00,,SCHEDULED,');
+      expect(
+        lines.sublist(2).join('\n'),
+        '"Lulu, Al Barsha ""Main""",Lulu Hypermarket,Dubai,2026-12-22,Amina Hassan,14:00:00,22:00:00,17:00-17:45,SCHEDULED,"Line 1\nLine 2"',
+      );
+    });
+  });
+
+  group('BadgeTrackerScreen.stageIndexForStatus', () {
+    test('maps all workflow statuses to the correct progress step', () {
+      expect(BadgeTrackerScreen.stageIndexForStatus('Documents ready for collection'), 1);
+      expect(BadgeTrackerScreen.stageIndexForStatus('Submitted'), 1);
+      expect(BadgeTrackerScreen.stageIndexForStatus('Pending with HR'), 1);
+      expect(BadgeTrackerScreen.stageIndexForStatus('Pending with security'), 2);
+      expect(BadgeTrackerScreen.stageIndexForStatus('Approved'), 3);
+      expect(BadgeTrackerScreen.stageIndexForStatus('Rejected'), 0);
+    });
+  });
+
+  group('SearchableSelectField custom submit', () {
+    testWidgets('Enter submits custom value instead of hijacking partial match', (tester) async {
+      String? selectedValue;
+      String? customValue;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            body: Center(
+              child: SearchableSelectField<String>(
+                label: 'Chain',
+                value: selectedValue,
+                allowCustomValue: true,
+                options: const [
+                  SearchableOption(value: 'Lulu Hypermarket', label: 'Lulu Hypermarket'),
+                  SearchableOption(value: 'Lulu', label: 'Lulu'),
+                ],
+                onChanged: (v) => selectedValue = v,
+                onCustomValueSubmitted: (v) => customValue = v,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Select Chain'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Lul');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(customValue, 'Lul');
+      expect(selectedValue, 'Lul');
+
+      // Now verify an exact match later in the list wins over an earlier substring match.
+      selectedValue = null;
+      customValue = null;
+      await tester.tap(find.text('Select Chain'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'Lulu');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      expect(customValue, isNull);
+      expect(selectedValue, 'Lulu');
+    });
+  });
+
+  group('NotificationService', () {
+    test('degrades safely to no-ops in test binding', () async {
+      expect(await NotificationService.initialize(), isFalse);
+      expect(await NotificationService.requestPermission(), isFalse);
+      expect(await NotificationService.areNotificationsEnabled(), isNull);
+      expect(
+        await NotificationService.show(title: 'Test', body: 'Hello'),
+        isFalse,
+      );
+    });
+  });
+
+  group('Offline preview mode and honest API errors', () {
+    tearDown(ApiService.exitPreviewMode);
+
+    test('live read throws ApiException instead of returning silent empty data', () async {
+      ApiService.exitPreviewMode();
+      await expectLater(
+        ApiService.getLiveDashboard(),
+        throwsA(isA<ApiException>()),
+      );
+      await expectLater(
+        ApiService.login('ops@imlme.com', 'admin123'),
+        throwsA(isA<ApiException>()),
+      );
+    });
+
+    test('preview mode serves dated UAE sample data and supports in-memory mutations', () async {
+      final user = ApiService.enterPreviewMode('ops@imlme.com');
+      expect(user.role, 'OPS_ADMIN');
+      expect(ApiService.isPreviewMode, isTrue);
+
+      final dash = await ApiService.getLiveDashboard();
+      final stores = dash['live_stores'] as List<LiveStoreHub>;
+      final kpis = dash['kpis'] as Map<String, dynamic>;
+      expect(stores, isNotEmpty);
+      expect((kpis['live_stores_count'] as int), greaterThan(0));
+      expect((kpis['pending_drops'] as int), greaterThan(0));
+
+      final allStores = await ApiService.getStores();
+      expect(allStores.length, greaterThanOrEqualTo(8));
+      expect(allStores.any((s) => s.emirate == 'Umm Al Quwain'), isTrue);
+
+      final badges = await ApiService.getBadges();
+      expect(badges.any((b) => b.status == 'Submitted'), isTrue);
+
+      final ok = await ApiService.updateBadgeStatus(
+        badges.first.id,
+        'Approved',
+        clearNotes: true,
+      );
+      expect(ok, isTrue);
+
+      final todayStr = DateTime.now().toIso8601String().substring(0, 10);
+      final inserted = await ApiService.createBatchSchedules(
+        projectId: 1,
+        storeIds: const [1],
+        dates: [todayStr],
+        promoterId: 1,
+        startTime: '14:00:00',
+        endTime: '22:00:00',
+      );
+      expect(inserted, 0, reason: 'Duplicate preview shift should be skipped');
+
+      ApiService.exitPreviewMode();
+      expect(ApiService.isPreviewMode, isFalse);
+      expect(ApiService.currentUser, isNull);
+    });
+  });
+}

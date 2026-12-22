@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import 'ops_dashboard_screen.dart';
@@ -66,7 +69,18 @@ class _LoginScreenState extends State<LoginScreen> {
       _authError = null;
     });
 
-    final user = await ApiService.login(email, password.trim());
+    UserModel? user;
+    try {
+      user = await ApiService.login(email, password.trim());
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _authError = e.message;
+      });
+      return;
+    }
+
     if (!mounted) return;
     setState(() => _isLoading = false);
 
@@ -77,6 +91,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    _navigateForUser(user);
+  }
+
+  void _navigateForUser(UserModel user) {
     final Widget target;
     if (user.role == 'OPS_ADMIN') {
       target = const OpsDashboardScreen();
@@ -85,6 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
     } else {
       target = SupervisorHubScreen(supervisor: user);
     }
+
+    unawaited(NotificationService.requestPermission());
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => target),
@@ -125,8 +145,8 @@ class _LoginScreenState extends State<LoginScreen> {
       builder: (ctx) {
         final t = ctx.tokens;
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 16),
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -145,10 +165,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 Text('Demo accounts', style: AppText.titleLarge.copyWith(color: t.textPrimary)),
                 const SizedBox(height: 2),
                 Text(
-                  'Available in debug builds only. Fills the sign-in form.',
+                  'Tap to fill live sign-in, or open offline preview with sample UAE data.',
                   style: AppText.caption.copyWith(color: t.textMuted),
                 ),
                 const SizedBox(height: 12),
+                Text('Fill sign-in form', style: AppText.label.copyWith(color: t.textSecondary)),
+                const SizedBox(height: 6),
                 AppCard.grouped(
                   children: personas
                       .map(
@@ -196,6 +218,54 @@ class _LoginScreenState extends State<LoginScreen> {
                       )
                       .toList(),
                 ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Offline preview (sample data)',
+                        style: AppText.label.copyWith(color: t.textSecondary),
+                      ),
+                    ),
+                    const StatusBadge(label: 'No backend', variant: StatusVariant.warning),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                AppCard.grouped(
+                  children: personas
+                      .map(
+                        (p) => InkWell(
+                          onTap: () {
+                            Navigator.pop(ctx);
+                            final user = ApiService.enterPreviewMode(p.email);
+                            _navigateForUser(user);
+                          },
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 52),
+                            padding: const EdgeInsetsDirectional.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.visibility_outlined, size: 18, color: t.warning),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Preview as ${p.title}',
+                                    style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                Icon(Icons.arrow_forward_rounded, size: 18, color: t.textMuted),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
               ],
             ),
           ),
@@ -207,7 +277,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: t.canvas,
@@ -234,16 +303,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               Container(
                                 width: 56,
                                 height: 56,
-                                padding: const EdgeInsets.all(10),
+                                padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
-                                  color: t.surface,
+                                  color: Colors.white,
                                   borderRadius: BorderRadius.circular(AppRadius.md),
                                   border: Border.all(color: t.borderSubtle),
                                 ),
                                 child: Image.asset(
-                                  isDark
-                                      ? 'assets/images/iml_logo_white.png'
-                                      : 'assets/images/iml_logo_dark.png',
+                                  'assets/images/iml_app_icon.png',
                                   fit: BoxFit.contain,
                                   errorBuilder: (_, __, ___) => Icon(
                                     Icons.warehouse_outlined,

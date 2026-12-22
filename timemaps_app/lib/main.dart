@@ -1,10 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'screens/login_screen.dart';
+import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const IMLOpsApp());
+  unawaited(NotificationService.initialize());
 }
 
 class IMLOpsApp extends StatelessWidget {

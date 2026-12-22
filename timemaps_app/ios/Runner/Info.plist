@@ -45,5 +45,16 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>IML Ops needs camera access to capture store stand inspection photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>IML Ops needs photo library access to attach store stand inspection photos.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>tel</string>
+		<string>https</string>
+		<string>comgooglemaps</string>
+	</array>
 </dict>
 </plist>

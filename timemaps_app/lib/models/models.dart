@@ -212,6 +212,7 @@ class LiveStoreHub {
   final String retailer;
   final String emirate;
   final String? branchCode;
+  final String? storeContactPhone;
   final int supervisorId;
   final String supervisorName;
   final String supervisorPhone;
@@ -223,6 +224,7 @@ class LiveStoreHub {
     required this.retailer,
     required this.emirate,
     this.branchCode,
+    this.storeContactPhone,
     required this.supervisorId,
     required this.supervisorName,
     required this.supervisorPhone,
@@ -236,6 +238,7 @@ class LiveStoreHub {
       retailer: json['retailer'] as String,
       emirate: json['emirate'] as String,
       branchCode: json['branch_code'] as String?,
+      storeContactPhone: json['store_contact_phone'] as String?,
       supervisorId: json['supervisor_id'] as int,
       supervisorName: json['supervisor_name'] as String,
       supervisorPhone: json['supervisor_phone'] as String? ?? '',

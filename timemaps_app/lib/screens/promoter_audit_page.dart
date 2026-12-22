@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -143,6 +145,10 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
     setState(() => _isSaving = false);
 
     if (success) {
+      unawaited(NotificationService.show(
+        title: 'Audit submitted',
+        body: '${_selectedPromoter!.name} scored ${_overallScore.toStringAsFixed(1)} / 5.0.',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

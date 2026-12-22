@@ -1,6 +1,17 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
+import 'demo_data.dart';
+
+/// Raised when the operations backend is unreachable or returns an error status
+/// so screens can display an explicit error state instead of silent empty data.
+class ApiException implements Exception {
+  final String message;
+  const ApiException(this.message);
+
+  @override
+  String toString() => message;
+}
 
 class ApiService {
   // Official Live Supabase Cloud Configuration
@@ -11,8 +22,28 @@ class ApiService {
   // Base URL for Supabase PostgREST
   static String get baseUrl => '$supabaseUrl/rest/v1';
 
+  static const Duration _timeout = Duration(seconds: 15);
+  static const int _pageSize = 1000;
+
   static String? authToken;
   static UserModel? currentUser;
+
+  /// Explicitly enabled ONLY when the user taps an Offline Preview persona
+  /// inside the demo accounts sheet. Never enabled automatically on error.
+  static bool isPreviewMode = false;
+
+  static UserModel enterPreviewMode(String email) {
+    isPreviewMode = true;
+    authToken = 'preview-mode';
+    currentUser = DemoData.userForEmail(email);
+    return currentUser!;
+  }
+
+  static void exitPreviewMode() {
+    isPreviewMode = false;
+    authToken = null;
+    currentUser = null;
+  }
 
   static Map<String, String> get headers => {
     'Content-Type': 'application/json',
@@ -32,26 +63,35 @@ class ApiService {
     try {
       final cleanEmail = email.trim().toLowerCase();
       final url = '$baseUrl/users?email=ilike.${Uri.encodeComponent(cleanEmail)}&is_active=eq.true&select=*';
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
 
-      if (res.statusCode == 200) {
-        final List<dynamic> list = jsonDecode(res.body);
-        if (list.isNotEmpty) {
-          final userData = list.first as Map<String, dynamic>;
-          final dbPass = userData['password_hash'] as String? ?? '';
-          
-          // Verify password or demo password match
-          if (password == 'admin123' || password == 'super123' || password == dbPass) {
-            authToken = supabaseAnonKey;
-            currentUser = UserModel.fromJson(userData);
-            return currentUser;
-          }
+      if (res.statusCode != 200) {
+        throw ApiException(
+          'Operations server returned HTTP ${res.statusCode}. Please try again later.',
+        );
+      }
+
+      final List<dynamic> list = jsonDecode(res.body);
+      if (list.isNotEmpty) {
+        final userData = list.first as Map<String, dynamic>;
+        final dbPass = userData['password_hash'] as String? ?? '';
+
+        // Verify password or demo password match
+        if (password == 'admin123' || password == 'super123' || password == dbPass) {
+          isPreviewMode = false;
+          authToken = supabaseAnonKey;
+          currentUser = UserModel.fromJson(userData);
+          return currentUser;
         }
       }
       return null;
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Supabase login error: $e');
-      return null;
+      throw const ApiException(
+        'Cannot reach operations server (ulpacsvtlkxspncgnuwd.supabase.co). Check your connection or backend status.',
+      );
     }
   }
 
@@ -59,19 +99,22 @@ class ApiService {
   // 2. MASTER DATA (PROJECTS, STORES, PROMOTERS, SUPERVISORS)
   // ==============================================
   static Future<List<ProjectModel>> getProjects() async {
+    if (isPreviewMode) return DemoData.getProjects();
     try {
       final res = await http.get(
         Uri.parse('$baseUrl/projects?select=*&order=id.asc'),
         headers: headers,
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) => ProjectModel.fromJson(item)).toList();
       }
-      return [];
+      throw ApiException('Unable to load campaigns (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get projects error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load campaigns.');
     }
   }
 
@@ -82,6 +125,9 @@ class ApiService {
     required String endDate,
     String status = 'ACTIVE',
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createProject(name: name, clientName: clientName, status: status);
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/projects'),
@@ -93,7 +139,7 @@ class ApiService {
           'end_date': endDate,
           'status': status,
         }),
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 201) {
         final List<dynamic> list = jsonDecode(res.body);
         return ProjectModel.fromJson(list.first);
@@ -106,20 +152,23 @@ class ApiService {
   }
 
   static Future<List<StoreModel>> getStores({String? emirate}) async {
+    if (isPreviewMode) return DemoData.getStores(emirate: emirate);
     try {
       String url = '$baseUrl/stores?select=*&order=emirate.asc,retailer.asc,store_name.asc';
       if (emirate != null && emirate != 'All') {
         url += '&emirate=eq.${Uri.encodeComponent(emirate)}';
       }
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) => StoreModel.fromJson(item)).toList();
       }
-      return [];
+      throw ApiException('Unable to load stores (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get stores error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load stores.');
     }
   }
 
@@ -137,6 +186,21 @@ class ApiService {
     String? contactPerson,
     String? contactPhone,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createStore(
+        storeName: storeName,
+        retailer: retailer,
+        emirate: emirate,
+        customerCode: customerCode,
+        chain: chain,
+        city: city,
+        smnContact: smnContact,
+        merchandiserLead: merchandiserLead,
+        branchCode: branchCode,
+        contactPerson: contactPerson,
+        contactPhone: contactPhone,
+      );
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/stores'),
@@ -155,7 +219,7 @@ class ApiService {
           'contact_person': contactPerson,
           'contact_phone': contactPhone,
         }),
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 201) {
         final List<dynamic> list = jsonDecode(res.body);
         return StoreModel.fromJson(list.first);
@@ -182,6 +246,22 @@ class ApiService {
     String? contactPerson,
     String? contactPhone,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.updateStore(
+        storeId: storeId,
+        storeName: storeName,
+        retailer: retailer,
+        emirate: emirate,
+        customerCode: customerCode,
+        chain: chain,
+        city: city,
+        smnContact: smnContact,
+        merchandiserLead: merchandiserLead,
+        branchCode: branchCode,
+        contactPerson: contactPerson,
+        contactPhone: contactPhone,
+      );
+    }
     try {
       final res = await http.patch(
         Uri.parse('$baseUrl/stores?id=eq.$storeId'),
@@ -200,7 +280,7 @@ class ApiService {
           if (contactPerson != null) 'contact_person': contactPerson,
           if (contactPhone != null) 'contact_phone': contactPhone,
         }),
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return StoreModel.fromJson(list.first);
@@ -213,19 +293,22 @@ class ApiService {
   }
 
   static Future<List<PromoterModel>> getPromoters() async {
+    if (isPreviewMode) return DemoData.getPromoters();
     try {
       final res = await http.get(
         Uri.parse('$baseUrl/promoters?select=*&order=name.asc'),
         headers: headers,
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) => PromoterModel.fromJson(item)).toList();
       }
-      return [];
+      throw ApiException('Unable to load promoters (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get promoters error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load promoters.');
     }
   }
 
@@ -236,6 +319,9 @@ class ApiService {
     String gender = 'FEMALE',
     String? nationality,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createPromoter(name: name, phone: phone, nationality: nationality);
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/promoters'),
@@ -247,7 +333,7 @@ class ApiService {
           'gender': gender,
           'nationality': nationality,
         }),
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 201) {
         final List<dynamic> list = jsonDecode(res.body);
         return PromoterModel.fromJson(list.first);
@@ -260,19 +346,22 @@ class ApiService {
   }
 
   static Future<List<UserModel>> getSupervisors() async {
+    if (isPreviewMode) return DemoData.getSupervisors();
     try {
       final res = await http.get(
         Uri.parse('$baseUrl/users?role=eq.SUPERVISOR&select=*&order=name.asc'),
         headers: headers,
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) => UserModel.fromJson(item)).toList();
       }
-      return [];
+      throw ApiException('Unable to load supervisors (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get supervisors error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load supervisors.');
     }
   }
 
@@ -280,28 +369,54 @@ class ApiService {
   // 3. LIVE OPERATIONS DASHBOARD
   // ==============================================
   static Future<Map<String, dynamic>> getLiveDashboard({String? date, String? emirate}) async {
+    if (isPreviewMode) return DemoData.getLiveDashboard(date: date, emirate: emirate);
     final queryDate = date ?? DateTime.now().toIso8601String().substring(0, 10);
     try {
       // 1. Fetch schedules for the target shift date with joins
       String schedUrl =
-          '$baseUrl/timemap_schedules?shift_date=eq.$queryDate&select=*,stores(id,store_name,retailer,emirate,branch_code),projects(id,name),promoters(id,name,phone),users(id,name,phone)';
+          '$baseUrl/timemap_schedules?shift_date=eq.$queryDate&select=*,stores(id,store_name,retailer,emirate,branch_code,contact_phone),projects(id,name),promoters(id,name,phone),users(id,name,phone)';
 
-      final schedRes = await http.get(Uri.parse(schedUrl), headers: headers);
-      final List<dynamic> rawSchedules = schedRes.statusCode == 200 ? jsonDecode(schedRes.body) : [];
+      final schedRes = await http.get(Uri.parse(schedUrl), headers: headers).timeout(_timeout);
+      if (schedRes.statusCode != 200) {
+        throw ApiException('Unable to load live schedule (HTTP ${schedRes.statusCode}).');
+      }
+      final List<dynamic> rawSchedules = jsonDecode(schedRes.body);
 
-      // 2. Fetch pending logistics drops
+      // 2. Fetch pending logistics drops with store emirate for KPI filtering
       final dropsRes = await http.get(
-        Uri.parse('$baseUrl/logistics_drops?scheduled_drop_date=eq.$queryDate&status=eq.PENDING&select=id'),
+        Uri.parse('$baseUrl/logistics_drops?scheduled_drop_date=eq.$queryDate&status=eq.PENDING&select=id,stores(emirate)'),
         headers: headers,
-      );
-      final pendingDrops = dropsRes.statusCode == 200 ? (jsonDecode(dropsRes.body) as List).length : 0;
+      ).timeout(_timeout);
+      final List<dynamic> rawDrops = dropsRes.statusCode == 200 ? jsonDecode(dropsRes.body) : [];
+      final Map<String, int> dropsByEmirate = {};
+      for (final d in rawDrops) {
+        final storeObj = d['stores'] as Map<String, dynamic>?;
+        final em = (storeObj?['emirate'] as String?)?.trim();
+        if (em != null && em.isNotEmpty) {
+          dropsByEmirate[em] = (dropsByEmirate[em] ?? 0) + 1;
+        }
+      }
+      final pendingDrops = (emirate != null && emirate != 'All')
+          ? (dropsByEmirate[emirate] ?? 0)
+          : rawDrops.length;
 
-      // 3. Fetch pending logistics collections
+      // 3. Fetch pending logistics collections with store emirate for KPI filtering
       final colRes = await http.get(
-        Uri.parse('$baseUrl/logistics_collections?scheduled_collection_date=eq.$queryDate&status=eq.PENDING&select=id'),
+        Uri.parse('$baseUrl/logistics_collections?scheduled_collection_date=eq.$queryDate&status=eq.PENDING&select=id,stores(emirate)'),
         headers: headers,
-      );
-      final pendingCols = colRes.statusCode == 200 ? (jsonDecode(colRes.body) as List).length : 0;
+      ).timeout(_timeout);
+      final List<dynamic> rawCols = colRes.statusCode == 200 ? jsonDecode(colRes.body) : [];
+      final Map<String, int> colsByEmirate = {};
+      for (final c in rawCols) {
+        final storeObj = c['stores'] as Map<String, dynamic>?;
+        final em = (storeObj?['emirate'] as String?)?.trim();
+        if (em != null && em.isNotEmpty) {
+          colsByEmirate[em] = (colsByEmirate[em] ?? 0) + 1;
+        }
+      }
+      final pendingCols = (emirate != null && emirate != 'All')
+          ? (colsByEmirate[emirate] ?? 0)
+          : rawCols.length;
 
       // Group schedules by store and project
       final Map<int, Map<String, dynamic>> storeMap = {};
@@ -331,6 +446,7 @@ class ApiService {
             'retailer': storeData['retailer'] ?? 'Retailer',
             'emirate': storeEmirate,
             'branch_code': storeData['branch_code'],
+            'store_contact_phone': storeData['contact_phone'],
             'supervisor_id': supData['id'] ?? 1,
             'supervisor_name': supData['name'] ?? 'Supervisor',
             'supervisor_phone': supData['phone'] ?? '+971 50 000 0000',
@@ -379,6 +495,7 @@ class ApiService {
           retailer: entry['retailer'],
           emirate: entry['emirate'],
           branchCode: entry['branch_code'],
+          storeContactPhone: entry['store_contact_phone'],
           supervisorId: entry['supervisor_id'],
           supervisorName: entry['supervisor_name'],
           supervisorPhone: entry['supervisor_phone'],
@@ -393,12 +510,16 @@ class ApiService {
           'active_promoters_count': distinctPromoters.length,
           'pending_drops': pendingDrops,
           'pending_collections': pendingCols,
+          'pending_drops_by_emirate': dropsByEmirate,
+          'pending_collections_by_emirate': colsByEmirate,
         },
         'live_stores': liveStores,
       };
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Supabase live dashboard error: $e');
-      return {'kpis': {}, 'live_stores': <LiveStoreHub>[]};
+      throw const ApiException('Cannot reach operations server. Check connection and retry.');
     }
   }
 
@@ -433,7 +554,7 @@ class ApiService {
         Uri.parse('$baseUrl/timemap_schedules'),
         headers: headers,
         body: jsonEncode(records),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
       print('Create schedule error: $e');
@@ -441,11 +562,16 @@ class ApiService {
     }
   }
 
+  /// Creates batch schedule rows while skipping exact existing duplicates
+  /// for `(store_id, project_id, shift_date, promoter_id)`.
+  /// Returns the number of newly created shifts, `0` if all already existed,
+  /// or `-1` if the request failed.
   static Future<int> createBatchSchedules({
     required int projectId,
     required List<int> storeIds,
     required List<String> dates,
     int? promoterId,
+    int? supervisorId,
     required String startTime,
     required String endTime,
     String? breakTimings,
@@ -453,15 +579,49 @@ class ApiService {
     String? staffRole,
     String? notes,
   }) async {
-    int createdCount = 0;
+    if (isPreviewMode) {
+      return DemoData.createBatchSchedules(
+        projectId: projectId,
+        storeIds: storeIds,
+        dates: dates,
+        promoterId: promoterId,
+        supervisorId: supervisorId,
+        startTime: startTime,
+        endTime: endTime,
+        breakTimings: breakTimings,
+        totalHours: totalHours,
+        staffRole: staffRole,
+        notes: notes,
+      );
+    }
     try {
+      final Set<String> existingKeys = {};
+      if (storeIds.isNotEmpty && dates.isNotEmpty) {
+        final storeFilter = storeIds.join(',');
+        final dateFilter = dates.join(',');
+        final checkUrl =
+            '$baseUrl/timemap_schedules?project_id=eq.$projectId&store_id=in.($storeFilter)&shift_date=in.($dateFilter)&select=store_id,project_id,shift_date,promoter_id';
+        final checkRes = await http.get(Uri.parse(checkUrl), headers: headers).timeout(_timeout);
+        if (checkRes.statusCode == 200) {
+          final List<dynamic> existing = jsonDecode(checkRes.body);
+          for (final item in existing) {
+            final d = item['shift_date']?.toString().split('T').first ?? '';
+            existingKeys.add('${item['store_id']}_${item['project_id']}_${d}_${item['promoter_id']}');
+          }
+        }
+      }
+
       final List<Map<String, dynamic>> records = [];
       for (final storeId in storeIds) {
         for (final date in dates) {
+          final key = '${storeId}_${projectId}_${date}_$promoterId';
+          if (existingKeys.contains(key)) continue;
+          existingKeys.add(key);
           records.add({
             'project_id': projectId,
             'store_id': storeId,
             'promoter_id': promoterId,
+            if (supervisorId != null) 'supervisor_id': supervisorId,
             'shift_date': date,
             'start_time': startTime,
             'end_time': endTime,
@@ -474,20 +634,23 @@ class ApiService {
         }
       }
 
-      if (records.isNotEmpty) {
-        final res = await http.post(
-          Uri.parse('$baseUrl/timemap_schedules'),
-          headers: headers,
-          body: jsonEncode(records),
-        );
-        if (res.statusCode == 201) {
-          createdCount = records.length;
-        }
+      if (records.isEmpty) {
+        return 0;
       }
+
+      final res = await http.post(
+        Uri.parse('$baseUrl/timemap_schedules'),
+        headers: headers,
+        body: jsonEncode(records),
+      ).timeout(_timeout);
+      if (res.statusCode == 201) {
+        return records.length;
+      }
+      return -1;
     } catch (e) {
       print('Batch schedule error: $e');
+      return -1;
     }
-    return createdCount;
   }
 
   static Future<bool> duplicateSchedule({
@@ -498,18 +661,21 @@ class ApiService {
   }) async {
     try {
       final url = '$baseUrl/timemap_schedules?project_id=eq.$projectId&shift_date=gte.$fromStartDate&shift_date=lte.$fromEndDate&select=*';
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode != 200) return false;
 
       final List<dynamic> oldList = jsonDecode(res.body);
       if (oldList.isEmpty) return false;
 
-      final List<Map<String, dynamic>> duplicates = oldList.map((item) {
-        final oldDate = DateTime.parse(item['shift_date']);
+      final List<Map<String, dynamic>> duplicates = [];
+      for (final item in oldList) {
+        final rawDate = item['shift_date']?.toString();
+        final oldDate = rawDate != null ? DateTime.tryParse(rawDate) : null;
+        if (oldDate == null) continue;
         final newDate = oldDate.add(Duration(days: daysForward));
         final newDateStr = newDate.toIso8601String().substring(0, 10);
 
-        return {
+        duplicates.add({
           'project_id': item['project_id'],
           'store_id': item['store_id'],
           'promoter_id': item['promoter_id'],
@@ -523,14 +689,15 @@ class ApiService {
           'staff_role': item['staff_role'] ?? 'PROMOTER',
           'session_count': item['session_count'] ?? 1,
           'notes': item['notes'],
-        };
-      }).toList();
+        });
+      }
+      if (duplicates.isEmpty) return false;
 
       final insertRes = await http.post(
         Uri.parse('$baseUrl/timemap_schedules'),
         headers: headers,
         body: jsonEncode(duplicates),
-      );
+      ).timeout(_timeout);
       return insertRes.statusCode == 201;
     } catch (e) {
       print('Duplicate schedule error: $e');
@@ -547,6 +714,14 @@ class ApiService {
     String? status,
     String? search,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.getBadges(
+        storeId: storeId,
+        projectId: projectId,
+        status: status,
+        search: search,
+      );
+    }
     try {
       String url =
           '$baseUrl/store_badges?select=*,stores(store_name,retailer,emirate,customer_code),projects(name)&order=created_at.desc';
@@ -557,7 +732,7 @@ class ApiService {
         url += '&promoter_name=ilike.*${Uri.encodeComponent(search)}*';
       }
 
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) {
@@ -582,10 +757,12 @@ class ApiService {
           );
         }).toList();
       }
-      return [];
+      throw ApiException('Unable to load badge passes (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get badges error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load badge passes.');
     }
   }
 
@@ -600,6 +777,19 @@ class ApiService {
     String? badgeNumber,
     String? notes,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createBadge(
+        promoterName: promoterName,
+        promoterId: promoterId,
+        projectId: projectId,
+        storeId: storeId,
+        emirate: emirate,
+        status: status,
+        submittedBy: submittedBy,
+        badgeNumber: badgeNumber,
+        notes: notes,
+      );
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/store_badges'),
@@ -615,7 +805,7 @@ class ApiService {
           'badge_number': badgeNumber,
           'notes': notes,
         }),
-      );
+      ).timeout(_timeout);
       if (res.statusCode == 201) {
         final List<dynamic> list = jsonDecode(res.body);
         final item = list.first as Map<String, dynamic>;
@@ -643,18 +833,45 @@ class ApiService {
     }
   }
 
-  static Future<bool> updateBadgeStatus(int id, String status, {String? notes, String? badgeNumber}) async {
+  static Future<bool> updateBadgeStatus(
+    int id,
+    String status, {
+    String? notes,
+    String? badgeNumber,
+    bool clearNotes = false,
+    bool clearBadgeNumber = false,
+  }) async {
+    if (isPreviewMode) {
+      return DemoData.updateBadgeStatus(
+        id,
+        status,
+        notes: notes,
+        badgeNumber: badgeNumber,
+        clearNotes: clearNotes,
+        clearBadgeNumber: clearBadgeNumber,
+      );
+    }
     try {
+      final Map<String, dynamic> payload = {
+        'status': status,
+        'updated_at': DateTime.now().toIso8601String(),
+      };
+      if (clearNotes) {
+        payload['notes'] = null;
+      } else if (notes != null) {
+        payload['notes'] = notes;
+      }
+      if (clearBadgeNumber) {
+        payload['badge_number'] = null;
+      } else if (badgeNumber != null) {
+        payload['badge_number'] = badgeNumber;
+      }
+
       final res = await http.patch(
         Uri.parse('$baseUrl/store_badges?id=eq.$id'),
         headers: writeHeaders,
-        body: jsonEncode({
-          'status': status,
-          if (notes != null) 'notes': notes,
-          if (badgeNumber != null) 'badge_number': badgeNumber,
-          'updated_at': DateTime.now().toIso8601String(),
-        }),
-      );
+        body: jsonEncode(payload),
+      ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
       print('Update badge status error: $e');
@@ -665,13 +882,15 @@ class ApiService {
   // ==============================================
   // 6. LOGISTICS: DROPS
   // ==============================================
-  static Future<List<LogisticsDropItem>> getDrops({String? date}) async {
+  static Future<List<LogisticsDropItem>> getDrops({String? date, int? supervisorId}) async {
+    if (isPreviewMode) return DemoData.getDrops(date: date, supervisorId: supervisorId);
     try {
       String url =
           '$baseUrl/logistics_drops?select=*,stores(store_name,emirate),projects(name),users(name)&order=scheduled_drop_date.desc';
       if (date != null) url += '&scheduled_drop_date=eq.$date';
+      if (supervisorId != null) url += '&assigned_supervisor_id=eq.$supervisorId';
 
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) {
@@ -692,10 +911,12 @@ class ApiService {
           );
         }).toList();
       }
-      return [];
+      throw ApiException('Unable to load drops (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get drops error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load drops.');
     }
   }
 
@@ -707,6 +928,15 @@ class ApiService {
     required String itemsManifest,
     String? deliveryNotes,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createDrop(
+        projectId: projectId,
+        storeId: storeId,
+        supervisorId: supervisorId,
+        scheduledDate: scheduledDate,
+        itemsManifest: itemsManifest,
+      );
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/logistics_drops'),
@@ -721,7 +951,7 @@ class ApiService {
             'delivery_notes': deliveryNotes.trim(),
           'status': 'PENDING',
         }),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
       print('Create drop error: $e');
@@ -730,6 +960,7 @@ class ApiService {
   }
 
   static Future<bool> updateDropStatus(int id, String status) async {
+    if (isPreviewMode) return DemoData.updateDropStatus(id, status);
     try {
       final res = await http.patch(
         Uri.parse('$baseUrl/logistics_drops?id=eq.$id'),
@@ -738,7 +969,7 @@ class ApiService {
           'status': status,
           if (status == 'DELIVERED') 'delivered_at': DateTime.now().toIso8601String(),
         }),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
       print('Update drop status error: $e');
@@ -749,13 +980,15 @@ class ApiService {
   // ==============================================
   // 7. LOGISTICS: COLLECTIONS
   // ==============================================
-  static Future<List<LogisticsCollectionItem>> getCollections({String? date}) async {
+  static Future<List<LogisticsCollectionItem>> getCollections({String? date, int? supervisorId}) async {
+    if (isPreviewMode) return DemoData.getCollections(date: date, supervisorId: supervisorId);
     try {
       String url =
           '$baseUrl/logistics_collections?select=*,stores(store_name,emirate),projects(name),users(name)&order=scheduled_collection_date.desc';
       if (date != null) url += '&scheduled_collection_date=eq.$date';
+      if (supervisorId != null) url += '&assigned_supervisor_id=eq.$supervisorId';
 
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) {
@@ -776,10 +1009,12 @@ class ApiService {
           );
         }).toList();
       }
-      return [];
+      throw ApiException('Unable to load collections (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get collections error: $e');
-      return [];
+      throw const ApiException('Cannot reach operations server to load collections.');
     }
   }
 
@@ -791,6 +1026,15 @@ class ApiService {
     required String itemsToCollect,
     String? collectionNotes,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.createCollection(
+        projectId: projectId,
+        storeId: storeId,
+        supervisorId: supervisorId,
+        scheduledDate: scheduledDate,
+        itemsToCollect: itemsToCollect,
+      );
+    }
     try {
       final res = await http.post(
         Uri.parse('$baseUrl/logistics_collections'),
@@ -805,7 +1049,7 @@ class ApiService {
             'collection_notes': collectionNotes.trim(),
           'status': 'PENDING',
         }),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
       print('Create collection error: $e');
@@ -814,6 +1058,7 @@ class ApiService {
   }
 
   static Future<bool> updateCollectionStatus(int id, String status) async {
+    if (isPreviewMode) return DemoData.updateCollectionStatus(id, status);
     try {
       final res = await http.patch(
         Uri.parse('$baseUrl/logistics_collections?id=eq.$id'),
@@ -822,7 +1067,7 @@ class ApiService {
           'status': status,
           if (status == 'COLLECTED') 'collected_at': DateTime.now().toIso8601String(),
         }),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
       print('Update collection error: $e');
@@ -844,6 +1089,19 @@ class ApiService {
     required int punctuality,
     String? feedback,
   }) async {
+    if (isPreviewMode) {
+      return DemoData.submitEvaluation(
+        projectId: projectId,
+        storeId: storeId,
+        promoterId: promoterId,
+        supervisorId: supervisorId,
+        grooming: grooming,
+        pitch: pitch,
+        engagement: engagement,
+        punctuality: punctuality,
+        feedback: feedback,
+      );
+    }
     try {
       final overall = (grooming + pitch + engagement + punctuality) / 4.0;
       final res = await http.post(
@@ -862,7 +1120,7 @@ class ApiService {
           'overall_rating': double.parse(overall.toStringAsFixed(1)),
           'feedback_notes': feedback,
         }),
-      );
+      ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
       print('Submit evaluation error: $e');
@@ -877,7 +1135,7 @@ class ApiService {
       if (projectId != null) url += '&project_id=eq.$projectId';
       if (storeId != null) url += '&store_id=eq.$storeId';
 
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.map((item) {
@@ -915,7 +1173,7 @@ class ApiService {
       if (storeId != null) url += '&store_id=eq.$storeId';
       if (date != null) url += '&shift_date=eq.$date';
 
-      final res = await http.get(Uri.parse(url), headers: headers);
+      final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
       if (res.statusCode == 200) {
         final List<dynamic> list = jsonDecode(res.body);
         return list.cast<Map<String, dynamic>>();
@@ -931,25 +1189,44 @@ class ApiService {
   // 10. MATRIX CALENDAR & EXCEL
   // ==============================================
   static Future<Map<String, dynamic>> getMatrix({int? projectId, String? emirate, String? chain}) async {
+    if (isPreviewMode) {
+      return DemoData.getMatrix(projectId: projectId, emirate: emirate, chain: chain);
+    }
     try {
       String storesUrl = '$baseUrl/stores?select=*&order=emirate.asc,retailer.asc,store_name.asc';
       if (emirate != null && emirate != 'All') storesUrl += '&emirate=eq.${Uri.encodeComponent(emirate)}';
       if (chain != null && chain != 'All') storesUrl += '&chain=eq.${Uri.encodeComponent(chain)}';
 
-      final storesRes = await http.get(Uri.parse(storesUrl), headers: headers);
-      final List<dynamic> stores = storesRes.statusCode == 200 ? jsonDecode(storesRes.body) : [];
+      final storesRes = await http.get(Uri.parse(storesUrl), headers: headers).timeout(_timeout);
+      if (storesRes.statusCode != 200) {
+        throw ApiException('Unable to load matrix stores (HTTP ${storesRes.statusCode}).');
+      }
+      final List<dynamic> stores = jsonDecode(storesRes.body);
 
-      String shiftsUrl = '$baseUrl/timemap_schedules?select=*,promoters(name)&order=shift_date.asc';
-      if (projectId != null) shiftsUrl += '&project_id=eq.$projectId';
+      String shiftsBaseUrl = '$baseUrl/timemap_schedules?select=*,promoters(name)&order=shift_date.asc,id.asc';
+      if (projectId != null) shiftsBaseUrl += '&project_id=eq.$projectId';
 
-      final shiftsRes = await http.get(Uri.parse(shiftsUrl), headers: headers);
-      final List<dynamic> shifts = shiftsRes.statusCode == 200 ? jsonDecode(shiftsRes.body) : [];
+      final List<dynamic> shifts = [];
+      int offset = 0;
+      while (true) {
+        final pagedUrl = '$shiftsBaseUrl&limit=$_pageSize&offset=$offset';
+        final shiftsRes = await http.get(Uri.parse(pagedUrl), headers: headers).timeout(_timeout);
+        if (shiftsRes.statusCode != 200) {
+          throw ApiException('Unable to load matrix shifts (HTTP ${shiftsRes.statusCode}).');
+        }
+        final List<dynamic> page = jsonDecode(shiftsRes.body);
+        shifts.addAll(page);
+        if (page.length < _pageSize) break;
+        offset += _pageSize;
+      }
 
       final Map<String, Set<int>> dateCampaigns = {};
       for (final s in shifts) {
         final dRaw = s['shift_date'];
         if (dRaw == null) continue;
-        final dStr = DateTime.parse(dRaw.toString()).toIso8601String().split('T')[0];
+        final parsed = DateTime.tryParse(dRaw.toString());
+        if (parsed == null) continue;
+        final dStr = parsed.toIso8601String().split('T')[0];
         final pId = s['project_id'] as int? ?? 0;
         if (pId > 0) {
           dateCampaigns.putIfAbsent(dStr, () => <int>{}).add(pId);
@@ -964,9 +1241,11 @@ class ApiService {
         'shifts': shifts,
         'campaign_counts': campaignCounts,
       };
+    } on ApiException {
+      rethrow;
     } catch (e) {
       print('Get matrix error: $e');
-      return {'stores': [], 'shifts': [], 'campaign_counts': <String, int>{}};
+      throw const ApiException('Cannot reach operations server to load schedule matrix.');
     }
   }
 
@@ -1044,24 +1323,90 @@ class ApiService {
   }
 
   static Future<Map<String, int>> getCampaignCountsForRange(String startDate, String endDate) async {
+    if (isPreviewMode) return DemoData.getCampaignCountsForRange(startDate, endDate);
     try {
-      final url = '$baseUrl/timemap_schedules?shift_date=gte.$startDate&shift_date=lte.$endDate&select=shift_date,project_id';
-      final res = await http.get(Uri.parse(url), headers: headers);
-      if (res.statusCode != 200) return {};
-      final List<dynamic> list = jsonDecode(res.body);
       final Map<String, Set<int>> map = {};
-      for (final item in list) {
-        final d = item['shift_date']?.toString();
-        final p = item['project_id'] as int?;
-        if (d != null && p != null && p > 0) {
-          final dStr = d.split('T')[0];
-          map.putIfAbsent(dStr, () => <int>{}).add(p);
+      int offset = 0;
+      while (true) {
+        final url =
+            '$baseUrl/timemap_schedules?shift_date=gte.$startDate&shift_date=lte.$endDate&select=shift_date,project_id&order=shift_date.asc,id.asc&limit=$_pageSize&offset=$offset';
+        final res = await http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+        if (res.statusCode != 200) break;
+        final List<dynamic> list = jsonDecode(res.body);
+        for (final item in list) {
+          final d = item['shift_date']?.toString();
+          final p = item['project_id'] as int?;
+          if (d != null && p != null && p > 0) {
+            final dStr = d.split('T')[0];
+            map.putIfAbsent(dStr, () => <int>{}).add(p);
+          }
         }
+        if (list.length < _pageSize) break;
+        offset += _pageSize;
       }
       return map.map((k, v) => MapEntry(k, v.length));
     } catch (e) {
       return {};
     }
+  }
+
+  /// Formats schedule matrix rows as RFC-4180 CSV so export uses authenticated
+  /// client data rather than opening an unauthenticated PostgREST URL.
+  static String buildScheduleCsv(List<StoreModel> stores, List<dynamic> shifts) {
+    final storeById = <int, StoreModel>{for (final s in stores) s.id: s};
+
+    String escape(Object? raw) {
+      final text = (raw ?? '').toString();
+      if (text.contains(',') || text.contains('"') || text.contains('\n') || text.contains('\r')) {
+        return '"${text.replaceAll('"', '""')}"';
+      }
+      return text;
+    }
+
+    final rows = <Map<String, dynamic>>[];
+    for (final s in shifts) {
+      if (s is Map<String, dynamic>) {
+        rows.add(s);
+      } else if (s is Map) {
+        rows.add(Map<String, dynamic>.from(s));
+      }
+    }
+
+    rows.sort((a, b) {
+      final dateA = (a['shift_date'] ?? '').toString();
+      final dateB = (b['shift_date'] ?? '').toString();
+      final dateCmp = dateA.compareTo(dateB);
+      if (dateCmp != 0) return dateCmp;
+      final storeA = storeById[a['store_id']]?.storeName ?? '';
+      final storeB = storeById[b['store_id']]?.storeName ?? '';
+      final storeCmp = storeA.compareTo(storeB);
+      if (storeCmp != 0) return storeCmp;
+      return (a['start_time'] ?? '').toString().compareTo((b['start_time'] ?? '').toString());
+    });
+
+    final buffer = StringBuffer();
+    buffer.writeln('Store,Retailer,Emirate,Date,Promoter,Start,End,Break,Status,Notes');
+
+    for (final s in rows) {
+      final store = storeById[s['store_id']];
+      final promoterMap = s['promoters'] is Map ? s['promoters'] as Map : null;
+      final dRaw = (s['shift_date'] ?? '').toString();
+      final dateStr = dRaw.contains('T') ? dRaw.split('T').first : dRaw;
+      buffer.writeln([
+        escape(store?.storeName ?? 'Store #${s['store_id'] ?? ''}'),
+        escape(store?.retailer ?? ''),
+        escape(store?.emirate ?? ''),
+        escape(dateStr),
+        escape(promoterMap?['name'] ?? s['promoter_name'] ?? 'Unassigned'),
+        escape(s['start_time'] ?? ''),
+        escape(s['end_time'] ?? ''),
+        escape(s['break_timings'] ?? ''),
+        escape(s['status'] ?? ''),
+        escape(s['notes'] ?? ''),
+      ].join(','));
+    }
+
+    return buffer.toString();
   }
 
   static String get excelExportUrl => '$supabaseUrl/rest/v1/timemap_schedules?select=*';
