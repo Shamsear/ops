@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/batch_calendar_grid.dart';
 import '../widgets/widgets.dart';
 
 class CreateSchedulePage extends StatefulWidget {
@@ -20,6 +21,22 @@ class CreateSchedulePage extends StatefulWidget {
 }
 
 class _CreateSchedulePageState extends State<CreateSchedulePage> {
+  static const List<String> _shiftPresets = [
+    'Morning 10–18',
+    'Evening 14–22',
+    'Full day 10–22',
+    'Weekend 11–21',
+    'Custom',
+  ];
+
+  static const List<String> _breakPresets = [
+    '17:00 – 17:45',
+    '13:30 – 14:15',
+    '16:00 – 16:45',
+    'Split 2x 30 min',
+    'No break',
+  ];
+
   List<ProjectModel> _projects = [];
   List<StoreModel> _stores = [];
   List<PromoterModel> _promoters = [];
@@ -27,48 +44,58 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
   ProjectModel? _selectedProject;
   StoreModel? _selectedStore;
   PromoterModel? _selectedPromoter;
-  final String _staffRole = 'PROMOTER';
   bool _isLoading = true;
   bool _isSaving = false;
+  String? _loadError;
+  String? _projectError;
+  String? _storeError;
+  String? _datesError;
 
-  TimeOfDay _startTime = const TimeOfDay(hour: 14, minute: 0); // 2:00 PM
-  TimeOfDay _endTime = const TimeOfDay(hour: 22, minute: 0);   // 10:00 PM
-  final _breakTimingsController = TextEditingController(text: '5:00 PM - 5:45 PM');
+  TimeOfDay _startTime = const TimeOfDay(hour: 14, minute: 0);
+  TimeOfDay _endTime = const TimeOfDay(hour: 22, minute: 0);
+  final _breakController = TextEditingController(text: '17:00 – 17:45');
   final _notesController = TextEditingController();
 
-  // Multi-date selection (Set of YYYY-MM-DD strings)
   final Set<String> _selectedDates = {};
-  DateTime _currentCalendarMonth = DateTime(DateTime.now().year, DateTime.now().month, 1);
-  String _selectedShiftPreset = 'Evening Shift (14:00 - 22:00)';
+  late DateTime _currentCalendarMonth;
+  String _selectedShiftPreset = 'Evening 14–22';
 
   @override
   void initState() {
     super.initState();
-    _selectedDates.add(DateFormat('yyyy-MM-dd').format(DateTime.now()));
+    final now = DateTime.now();
+    _currentCalendarMonth = DateTime(now.year, now.month, 1);
+    _selectedDates.add(DateFormat('yyyy-MM-dd').format(now));
     _loadFormData();
   }
 
   @override
   void dispose() {
-    _breakTimingsController.dispose();
+    _breakController.dispose();
     _notesController.dispose();
     super.dispose();
   }
 
   Future<void> _loadFormData() async {
-    setState(() => _isLoading = true);
-    final projects = await ApiService.getProjects();
-    final stores = await ApiService.getStores();
-    final promoters = await ApiService.getPromoters();
-
-    if (mounted) {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getStores(),
+        ApiService.getPromoters(),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _projects = projects;
-        _stores = stores;
-        _promoters = promoters;
+        _projects = results[0] as List<ProjectModel>;
+        _stores = results[1] as List<StoreModel>;
+        _promoters = results[2] as List<PromoterModel>;
 
         if (widget.preselectedProjectId != null) {
-          _selectedProject = _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
+          _selectedProject =
+              _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
         }
         _selectedProject ??= _projects.isNotEmpty ? _projects.first : null;
 
@@ -76,8 +103,13 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
           _selectedStore = _stores.where((s) => s.id == widget.preselectedStoreId).firstOrNull;
         }
         _selectedStore ??= _stores.isNotEmpty ? _stores.first : null;
-
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load campaigns, stores, or promoters.';
       });
     }
   }
@@ -85,22 +117,27 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
   void _applyShiftPreset(String preset) {
     setState(() {
       _selectedShiftPreset = preset;
-      if (preset == 'Morning Shift (10:00 - 18:00)') {
-        _startTime = const TimeOfDay(hour: 10, minute: 0);
-        _endTime = const TimeOfDay(hour: 18, minute: 0);
-        _breakTimingsController.text = '1:30 PM - 2:15 PM';
-      } else if (preset == 'Evening Shift (14:00 - 22:00)') {
-        _startTime = const TimeOfDay(hour: 14, minute: 0);
-        _endTime = const TimeOfDay(hour: 22, minute: 0);
-        _breakTimingsController.text = '5:00 PM - 5:45 PM';
-      } else if (preset == 'Full Day / Split (10:00 - 22:00)') {
-        _startTime = const TimeOfDay(hour: 10, minute: 0);
-        _endTime = const TimeOfDay(hour: 22, minute: 0);
-        _breakTimingsController.text = '2:00 PM - 3:00 PM (Lunch) & 6:00 PM - 6:30 PM';
-      } else if (preset == 'Weekend Split Shift') {
-        _startTime = const TimeOfDay(hour: 11, minute: 0);
-        _endTime = const TimeOfDay(hour: 21, minute: 0);
-        _breakTimingsController.text = '3:00 PM - 4:00 PM (Prayer/Lunch)';
+      switch (preset) {
+        case 'Morning 10–18':
+          _startTime = const TimeOfDay(hour: 10, minute: 0);
+          _endTime = const TimeOfDay(hour: 18, minute: 0);
+          _breakController.text = '13:30 – 14:15';
+          break;
+        case 'Evening 14–22':
+          _startTime = const TimeOfDay(hour: 14, minute: 0);
+          _endTime = const TimeOfDay(hour: 22, minute: 0);
+          _breakController.text = '17:00 – 17:45';
+          break;
+        case 'Full day 10–22':
+          _startTime = const TimeOfDay(hour: 10, minute: 0);
+          _endTime = const TimeOfDay(hour: 22, minute: 0);
+          _breakController.text = '14:00 – 15:00 & 18:00 – 18:30';
+          break;
+        case 'Weekend 11–21':
+          _startTime = const TimeOfDay(hour: 11, minute: 0);
+          _endTime = const TimeOfDay(hour: 21, minute: 0);
+          _breakController.text = '15:00 – 16:00';
+          break;
       }
     });
   }
@@ -121,52 +158,55 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
       } else {
         _selectedDates.add(dateStr);
       }
+      _datesError = null;
     });
   }
 
   void _selectWeekendDays() {
-    final daysInMonth = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month + 1, 0).day;
+    final daysInMonth =
+        DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month + 1, 0).day;
     setState(() {
       for (int d = 1; d <= daysInMonth; d++) {
         final date = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month, d);
-        if (date.weekday == DateTime.thursday ||
-            date.weekday == DateTime.friday ||
-            date.weekday == DateTime.saturday ||
-            date.weekday == DateTime.sunday) {
+        if (date.weekday >= DateTime.thursday) {
           _selectedDates.add(DateFormat('yyyy-MM-dd').format(date));
         }
       }
+      _datesError = null;
     });
   }
 
   void _selectAllMonthDays() {
-    final daysInMonth = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month + 1, 0).day;
+    final daysInMonth =
+        DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month + 1, 0).day;
     setState(() {
       for (int d = 1; d <= daysInMonth; d++) {
         final date = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month, d);
         _selectedDates.add(DateFormat('yyyy-MM-dd').format(date));
       }
+      _datesError = null;
     });
   }
 
   Future<void> _handleBatchSave() async {
-    if (_selectedProject == null) {
-      _showWarningSnackBar('Please select a Campaign Project');
-      return;
-    }
-    if (_selectedStore == null) {
-      _showWarningSnackBar('Please select Store Location');
-      return;
-    }
-    if (_selectedDates.isEmpty) {
-      _showWarningSnackBar('Please select at least 1 shift date on the calendar matrix');
+    final projErr = _selectedProject == null ? 'Select a campaign.' : null;
+    final storeErr = _selectedStore == null ? 'Select a store.' : null;
+    final datesErr = _selectedDates.isEmpty ? 'Select at least one shift date.' : null;
+
+    if (projErr != null || storeErr != null || datesErr != null) {
+      setState(() {
+        _projectError = projErr;
+        _storeError = storeErr;
+        _datesError = datesErr;
+      });
       return;
     }
 
     setState(() => _isSaving = true);
-
-    final startStr = '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}:00';
-    final endStr = '${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}:00';
+    final startStr =
+        '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}:00';
+    final endStr =
+        '${_endTime.hour.toString().padLeft(2, '0')}:${_endTime.minute.toString().padLeft(2, '0')}:00';
 
     final createdCount = await ApiService.createBatchSchedules(
       projectId: _selectedProject!.id,
@@ -175,9 +215,9 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
       promoterId: _selectedPromoter?.id,
       startTime: startStr,
       endTime: endStr,
-      breakTimings: _breakTimingsController.text.trim().isEmpty ? null : _breakTimingsController.text.trim(),
+      breakTimings: _breakController.text.trim().isEmpty ? null : _breakController.text.trim(),
       totalHours: _calculateTotalHours(),
-      staffRole: _staffRole,
+      staffRole: 'PROMOTER',
       notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
     );
 
@@ -186,614 +226,302 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
 
     if (createdCount > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Successfully scheduled $createdCount shifts for ${_selectedStore!.storeName}!',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+        SnackBar(content: Text('Scheduled $createdCount shifts at ${_selectedStore!.storeName}.')),
       );
       Navigator.pop(context, true);
     } else {
-      _showWarningSnackBar('Failed to save shifts. Please check parameters and try again.');
-    }
-  }
-
-  void _showWarningSnackBar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.danger,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-        content: Text(
-          message,
-          style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not save shifts. Check connection and try again.'),
         ),
-      ),
-    );
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final totalHoursPerShift = _calculateTotalHours();
-    final cumulativeHours = (totalHoursPerShift * _selectedDates.length).toStringAsFixed(1);
+    final t = context.tokens;
+    final hoursPerShift = _calculateTotalHours();
+    final totalHours = (hoursPerShift * _selectedDates.length).toStringAsFixed(1);
 
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'Batch Shift Scheduler',
-      subtitle: '${_selectedDates.length} shifts selected • $cumulativeHours total hrs',
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: '${_selectedDates.length} Shifts',
-            variant: _selectedDates.isNotEmpty ? StatusVariant.info : StatusVariant.neutral,
-            showDot: _selectedDates.isNotEmpty,
-          ),
-        ),
-      ],
+      leading: const BackButton(),
+      title: 'Batch shift scheduler',
+      subtitle: '${_selectedDates.length} dates · ${totalHours}h total',
       floatingBottom: StickyActionBar(
         summaryText: _selectedStore != null
-            ? '${_selectedStore!.storeName} • ${_selectedDates.length} shifts (${cumulativeHours}h)'
+            ? '${_selectedStore!.storeName} · ${_selectedDates.length} shifts (${totalHours}h)'
             : null,
-        primaryLabel: _isSaving ? 'Scheduling...' : 'Confirm Shifts (${_selectedDates.length})',
-        primaryIcon: Icons.event_available_rounded,
+        primaryLabel: _isSaving ? 'Scheduling...' : 'Save shifts (${_selectedDates.length})',
+        primaryIcon: Icons.event_available_outlined,
         primaryLoading: _isSaving,
-        onPrimaryPressed: _isSaving ? null : _handleBatchSave,
+        onPrimaryPressed: _isSaving || _isLoading ? null : _handleBatchSave,
       ),
       body: _isLoading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Guidance Banner
-                AppCard.flat(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      const IconBox(
-                        icon: Icons.auto_awesome_rounded,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Multi-Date Batch Generator', style: AppText.bodyBold),
-                            const SizedBox(height: 2),
+          ? const AppSkeletonList(count: 3)
+          : _loadError != null
+              ? EmptyState.error(message: _loadError!, onRetry: _loadFormData)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Assignment
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Venue and staff', bottomGap: 12),
+                          SearchableSelectField<ProjectModel>(
+                            label: 'Campaign',
+                            value: _selectedProject,
+                            errorText: _projectError,
+                            options: _projects
+                                .map((p) => SearchableOption<ProjectModel>(
+                                      value: p,
+                                      label: p.name,
+                                      subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct client',
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() {
+                              _selectedProject = p;
+                              _projectError = null;
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<StoreModel>(
+                            label: 'Store',
+                            value: _selectedStore,
+                            errorText: _storeError,
+                            options: _stores
+                                .map((s) => SearchableOption<StoreModel>(
+                                      value: s,
+                                      label: s.storeName,
+                                      subtitle: '${s.retailer} · ${s.emirate}',
+                                    ))
+                                .toList(),
+                            onChanged: (s) => setState(() {
+                              _selectedStore = s;
+                              _storeError = null;
+                            }),
+                          ),
+                          if (_selectedStore != null) ...[
+                            const SizedBox(height: 6),
                             Text(
-                              'Select venue and tap dates to generate synced shifts with break rotations.',
-                              style: AppText.caption,
+                              '${_selectedStore!.retailer} · ${_selectedStore!.emirate}'
+                              '${_selectedStore!.smnContact != null ? " · SMN ${_selectedStore!.smnContact}" : ""}',
+                              style: AppText.caption.copyWith(color: t.textMuted),
                             ),
                           ],
-                        ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<PromoterModel?>(
+                            label: 'Promoter (optional)',
+                            value: _selectedPromoter,
+                            options: [
+                              const SearchableOption<PromoterModel?>(
+                                value: null,
+                                label: 'Open shift (unassigned)',
+                                subtitle: 'Assign later from field hub',
+                              ),
+                              ..._promoters.map((p) => SearchableOption<PromoterModel?>(
+                                    value: p,
+                                    label: p.name,
+                                    subtitle:
+                                        '${p.phone}${p.nationality != null ? " · ${p.nationality}" : ""}',
+                                  )),
+                            ],
+                            onChanged: (p) => setState(() => _selectedPromoter = p),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
 
-                // Section 1: Venue & Staff Assignment
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.store_mall_directory_rounded,
-                        iconColor: AppColors.primary,
-                        microLabel: 'VENUE & STAFF',
-                        title: 'Campaign & Store Assignment',
+                    // Calendar
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SectionHeader(
+                            title: 'Shift dates',
+                            bottomGap: 10,
+                            trailing: StatusBadge(
+                              label: '${_selectedDates.length} selected',
+                              variant: _selectedDates.isNotEmpty
+                                  ? StatusVariant.info
+                                  : StatusVariant.neutral,
+                            ),
+                          ),
+                          BatchCalendarGrid(
+                            currentMonth: _currentCalendarMonth,
+                            selectedDates: _selectedDates,
+                            onPreviousMonth: () => setState(() {
+                              _currentCalendarMonth = DateTime(
+                                _currentCalendarMonth.year,
+                                _currentCalendarMonth.month - 1,
+                              );
+                            }),
+                            onNextMonth: () => setState(() {
+                              _currentCalendarMonth = DateTime(
+                                _currentCalendarMonth.year,
+                                _currentCalendarMonth.month + 1,
+                              );
+                            }),
+                            onToggleDate: _toggleDate,
+                            onSelectPeakWeekend: _selectWeekendDays,
+                            onSelectAllMonth: _selectAllMonthDays,
+                            onClear: () => setState(() => _selectedDates.clear()),
+                          ),
+                          if (_datesError != null) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              _datesError!,
+                              style: AppText.caption.copyWith(color: t.danger),
+                            ),
+                          ],
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<ProjectModel>(
-                        label: 'Campaign Roadshow *',
-                        value: _selectedProject,
-                        options: _projects
-                            .map((p) => SearchableOption<ProjectModel>(
-                                  value: p,
-                                  label: p.name,
-                                  subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct Client',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.campaign_outlined, size: 20),
-                        onChanged: (p) => setState(() => _selectedProject = p),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<StoreModel>(
-                        label: 'Store Location *',
-                        value: _selectedStore,
-                        options: _stores
-                            .map((s) => SearchableOption<StoreModel>(
-                                  value: s,
-                                  label: s.storeName,
-                                  subtitle: '${s.retailer} • ${s.emirate} • Code: ${s.customerCode ?? "N/A"}',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.storefront_outlined, size: 20),
-                        onChanged: (s) => setState(() => _selectedStore = s),
-                      ),
-                      if (_selectedStore != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppCard.flat(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          child: Row(
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Shift timing
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SectionHeader(
+                            title: 'Hours and breaks',
+                            bottomGap: 8,
+                            trailing: Text(
+                              '${hoursPerShift}h / shift',
+                              style: AppText.mono.copyWith(fontSize: 12, color: t.accent),
+                            ),
+                          ),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 0,
+                            children: _shiftPresets
+                                .map((preset) => FilterPill(
+                                      label: preset,
+                                      isSelected: _selectedShiftPreset == preset,
+                                      onTap: () => _applyShiftPreset(preset),
+                                    ))
+                                .toList(),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
                             children: [
-                              InitialsAvatar(name: _selectedStore!.retailer, size: 24),
-                              const SizedBox(width: AppSpacing.sm),
                               Expanded(
-                                child: Text(
-                                  '${_selectedStore!.retailer} • ${_selectedStore!.emirate} • SMN: ${_selectedStore!.smnContact ?? "Operations"}',
-                                  style: AppText.caption.copyWith(fontWeight: FontWeight.w600),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                child: _timeButton(
+                                  context,
+                                  label: 'Start',
+                                  value: _startTime.format(context),
+                                  onTap: () async {
+                                    final picked = await showTimePicker(
+                                      context: context,
+                                      initialTime: _startTime,
+                                    );
+                                    if (picked != null) {
+                                      setState(() {
+                                        _startTime = picked;
+                                        _selectedShiftPreset = 'Custom';
+                                      });
+                                    }
+                                  },
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: _timeButton(
+                                  context,
+                                  label: 'End',
+                                  value: _endTime.format(context),
+                                  onTap: () async {
+                                    final picked = await showTimePicker(
+                                      context: context,
+                                      initialTime: _endTime,
+                                    );
+                                    if (picked != null) {
+                                      setState(() {
+                                        _endTime = picked;
+                                        _selectedShiftPreset = 'Custom';
+                                      });
+                                    }
+                                  },
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<PromoterModel?>(
-                        label: 'Assigned Promoter (Optional)',
-                        value: _selectedPromoter,
-                        options: [
-                          const SearchableOption<PromoterModel?>(
-                            value: null,
-                            label: 'Open Shift (Unassigned Staff)',
-                            subtitle: 'Leave open for on-demand supervisor dispatch',
+                          const SizedBox(height: 14),
+                          Text('Break presets', style: AppText.label.copyWith(color: t.textSecondary)),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 0,
+                            children: _breakPresets
+                                .map((b) => FilterPill(
+                                      label: b,
+                                      isSelected: _breakController.text == b,
+                                      onTap: () => setState(() => _breakController.text = b),
+                                    ))
+                                .toList(),
                           ),
-                          ..._promoters.map((p) => SearchableOption<PromoterModel?>(
-                                value: p,
-                                label: p.name,
-                                subtitle: '${p.phone}${p.nationality != null ? " • ${p.nationality}" : ""}',
-                              )),
-                        ],
-                        prefixIcon: const Icon(Icons.person_pin_circle_outlined, size: 20),
-                        onChanged: (p) => setState(() => _selectedPromoter = p),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 2: Shift Date Matrix (Calendar)
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SectionHeader(
-                        icon: Icons.calendar_month_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'SHIFT DATES MATRIX',
-                        title: 'Tap Dates to Toggle',
-                        trailing: StatusBadge(
-                          label: '${_selectedDates.length} Days Active',
-                          variant: _selectedDates.isNotEmpty ? StatusVariant.success : StatusVariant.neutral,
-                          showDot: _selectedDates.isNotEmpty,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Month navigation bar
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(AppRadius.inner),
-                          border: Border.all(color: AppColors.borderSubtle),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.chevron_left_rounded, size: 22, color: AppColors.textPrimary),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                              onPressed: () {
-                                setState(() {
-                                  _currentCalendarMonth = DateTime(
-                                    _currentCalendarMonth.year,
-                                    _currentCalendarMonth.month - 1,
-                                  );
-                                });
-                              },
-                            ),
-                            Text(
-                              DateFormat('MMMM yyyy').format(_currentCalendarMonth),
-                              style: AppText.title,
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textPrimary),
-                              padding: EdgeInsets.zero,
-                              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                              onPressed: () {
-                                setState(() {
-                                  _currentCalendarMonth = DateTime(
-                                    _currentCalendarMonth.year,
-                                    _currentCalendarMonth.month + 1,
-                                  );
-                                });
-                              },
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-
-                      // Weekday headers
-                      Row(
-                        children: [
-                          _buildWeekdayHeader('Mon'),
-                          _buildWeekdayHeader('Tue'),
-                          _buildWeekdayHeader('Wed'),
-                          _buildWeekdayHeader('Thu', isPeak: true),
-                          _buildWeekdayHeader('Fri', isPeak: true),
-                          _buildWeekdayHeader('Sat', isPeak: true),
-                          _buildWeekdayHeader('Sun', isPeak: true),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-
-                      // Grid of days
-                      _buildResponsiveCalendarGrid(),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Quick Select Actions
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          AppButton.secondary(
-                            label: 'Peak Retail (Thu–Sun)',
-                            icon: Icons.bolt_rounded,
-                            height: 36,
-                            onPressed: _selectWeekendDays,
-                          ),
-                          AppButton.secondary(
-                            label: 'All Days',
-                            icon: Icons.calendar_view_month_rounded,
-                            height: 36,
-                            onPressed: _selectAllMonthDays,
-                          ),
-                          AppButton.destructive(
-                            label: 'Clear',
-                            icon: Icons.close_rounded,
-                            height: 36,
-                            onPressed: () => setState(() => _selectedDates.clear()),
+                          const SizedBox(height: 10),
+                          AppTextField(
+                            controller: _breakController,
+                            label: 'Break window',
+                            hint: 'e.g. 17:00 – 17:45',
+                            isMono: true,
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
 
-                // Section 3: Shift Timing & Rotation
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SectionHeader(
-                        icon: Icons.schedule_rounded,
-                        iconColor: AppColors.warning,
-                        microLabel: 'SHIFT TIMING & ROTATION',
-                        title: 'Hours & Breaks',
-                        trailing: StatusBadge(
-                          label: '${totalHoursPerShift}h / shift',
-                          variant: StatusVariant.info,
-                          showDot: false,
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      Text(
-                        'PRESET TIMING TEMPLATES',
-                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          'Morning Shift (10:00 - 18:00)',
-                          'Evening Shift (14:00 - 22:00)',
-                          'Full Day / Split (10:00 - 22:00)',
-                          'Weekend Split Shift',
-                          'Custom Shift',
-                        ].map((preset) {
-                          return FilterPill(
-                            label: preset,
-                            isSelected: _selectedShiftPreset == preset,
-                            onTap: () => _applyShiftPreset(preset),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      // Dual Start & End time tap containers
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final startWidget = InkWell(
-                            onTap: () async {
-                              final picked = await showTimePicker(context: context, initialTime: _startTime);
-                              if (picked != null) {
-                                setState(() {
-                                  _startTime = picked;
-                                  _selectedShiftPreset = 'Custom Shift';
-                                });
-                              }
-                            },
-                            borderRadius: BorderRadius.circular(AppRadius.input),
-                            child: Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
-                                borderRadius: BorderRadius.circular(AppRadius.input),
-                                border: Border.all(color: AppColors.borderSubtle),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(Icons.login_rounded, size: 14, color: AppColors.accent),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'START TIME',
-                                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(_startTime.format(context), style: AppText.title),
-                                ],
-                              ),
-                            ),
-                          );
-
-                          final endWidget = InkWell(
-                            onTap: () async {
-                              final picked = await showTimePicker(context: context, initialTime: _endTime);
-                              if (picked != null) {
-                                setState(() {
-                                  _endTime = picked;
-                                  _selectedShiftPreset = 'Custom Shift';
-                                });
-                              }
-                            },
-                            borderRadius: BorderRadius.circular(AppRadius.input),
-                            child: Container(
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
-                                borderRadius: BorderRadius.circular(AppRadius.input),
-                                border: Border.all(color: AppColors.borderSubtle),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Icon(Icons.logout_rounded, size: 14, color: AppColors.warning),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        'END TIME',
-                                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(_endTime.format(context), style: AppText.title),
-                                ],
-                              ),
-                            ),
-                          );
-
-                          if (constraints.maxWidth < 340) {
-                            return Column(
-                              children: [
-                                startWidget,
-                                const SizedBox(height: AppSpacing.sm),
-                                endWidget,
-                              ],
-                            );
-                          }
-
-                          return Row(
-                            children: [
-                              Expanded(child: startWidget),
-                              const SizedBox(width: AppSpacing.sm + 2),
-                              Expanded(child: endWidget),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-
-                      Text(
-                        'BREAK ROTATION PRESETS (TAP TO APPLY)',
-                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          '5:00 PM - 5:45 PM',
-                          '1:30 PM - 2:15 PM',
-                          '4:00 PM - 4:45 PM',
-                          'Split: 2x 30 mins',
-                          'No Break',
-                        ].map((bPreset) {
-                          final isSel = _breakTimingsController.text == bPreset;
-                          return FilterPill(
-                            label: bPreset,
-                            isSelected: isSel,
-                            onTap: () {
-                              setState(() {
-                                _breakTimingsController.text = bPreset;
-                              });
-                            },
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppTextField(
-                        controller: _breakTimingsController,
-                        label: 'Break Rotation Window *',
-                        hint: 'e.g. 5:00 PM - 5:45 PM',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 4: In-Store Brief & Instructions
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.notes_rounded,
-                        iconColor: AppColors.success,
-                        microLabel: 'IN-STORE BRIEF',
-                        title: 'Promoter Task Notes',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppTextField(
+                    AppCard(
+                      child: AppTextField(
                         controller: _notesController,
-                        label: 'Shift Brief / Execution Instructions',
-                        hint: 'e.g. Stand near entrance carousel; check POSM hygiene; distribute sample kits',
+                        label: 'Shift brief (optional)',
+                        hint: 'e.g. Stand near entrance; check sample hygiene',
                         maxLines: 2,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.sectionGap),
-              ],
-            ),
     );
   }
 
-  Widget _buildWeekdayHeader(String label, {bool isPeak = false}) {
-    return Expanded(
-      child: Center(
-        child: Column(
-          children: [
-            Text(
-              label,
-              style: AppText.micro.copyWith(
-                fontWeight: isPeak ? FontWeight.w800 : FontWeight.w600,
-                color: isPeak ? AppColors.accent : AppColors.textMuted,
-              ),
-            ),
-            if (isPeak)
-              Container(
-                margin: const EdgeInsets.only(top: 2),
-                width: 4,
-                height: 4,
-                decoration: const BoxDecoration(
-                  color: AppColors.accent,
-                  shape: BoxShape.circle,
-                ),
-              ),
-          ],
+  Widget _timeButton(
+    BuildContext context, {
+    required String label,
+    required String value,
+    required VoidCallback onTap,
+  }) {
+    final t = context.tokens;
+    return Material(
+      color: t.surface,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 58),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            border: Border.all(color: t.borderSubtle),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(label, style: AppText.caption.copyWith(color: t.textMuted)),
+              const SizedBox(height: 2),
+              Text(value, style: AppText.mono.copyWith(fontSize: 15, color: t.textPrimary)),
+            ],
+          ),
         ),
       ),
-    );
-  }
-
-  Widget _buildResponsiveCalendarGrid() {
-    final firstDayOfMonth = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month, 1);
-    final daysInMonth = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month + 1, 0).day;
-    final startingWeekday = firstDayOfMonth.weekday; // 1 = Mon, 7 = Sun
-
-    final totalCells = ((startingWeekday - 1) + daysInMonth <= 35) ? 35 : 42;
-
-    return GridView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      shrinkWrap: true,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 7,
-        crossAxisSpacing: 6,
-        mainAxisSpacing: 6,
-        childAspectRatio: 1.05,
-      ),
-      itemCount: totalCells,
-      itemBuilder: (context, index) {
-        final dayOffset = index - (startingWeekday - 1);
-        if (dayOffset < 0 || dayOffset >= daysInMonth) {
-          return const SizedBox.shrink();
-        }
-
-        final day = dayOffset + 1;
-        final date = DateTime(_currentCalendarMonth.year, _currentCalendarMonth.month, day);
-        final dateStr = DateFormat('yyyy-MM-dd').format(date);
-        final isSelected = _selectedDates.contains(dateStr);
-        final isWeekend = date.weekday == DateTime.thursday ||
-            date.weekday == DateTime.friday ||
-            date.weekday == DateTime.saturday ||
-            date.weekday == DateTime.sunday;
-
-        return InkWell(
-          onTap: () => _toggleDate(date),
-          borderRadius: BorderRadius.circular(AppRadius.inner),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.primary
-                  : (isWeekend ? AppColors.surfaceMuted : AppColors.surface),
-              borderRadius: BorderRadius.circular(AppRadius.inner),
-              border: Border.all(
-                color: isSelected ? AppColors.primary : AppColors.borderSubtle,
-                width: isSelected ? 1.5 : 1.0,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primary.withOpacity(0.24),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      )
-                    ]
-                  : null,
-            ),
-            child: Center(
-              child: Text(
-                '$day',
-                style: AppText.caption.copyWith(
-                  fontWeight: isSelected ? FontWeight.w800 : (isWeekend ? FontWeight.w700 : FontWeight.w500),
-                  color: isSelected ? Colors.white : AppColors.textPrimary,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
     );
   }
 }

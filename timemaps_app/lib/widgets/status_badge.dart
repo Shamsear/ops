@@ -10,6 +10,7 @@ enum StatusVariant {
   neutral,
 }
 
+/// Crisp Swiss status tag (4dp radius, >= 11sp sentence-case, no glow shadows, scalable height).
 class StatusBadge extends StatelessWidget {
   final String label;
   final StatusVariant variant;
@@ -25,8 +26,8 @@ class StatusBadge extends StatelessWidget {
     this.variant = StatusVariant.neutral,
     this.icon,
     this.showDot = false,
-    this.fontSize = 10.0,
-    this.padding = const EdgeInsets.symmetric(horizontal: 7.0, vertical: 0.0),
+    this.fontSize = 11.5,
+    this.padding = const EdgeInsetsDirectional.symmetric(horizontal: 8.0, vertical: 3.0),
     this.maxWidth,
   });
 
@@ -34,13 +35,13 @@ class StatusBadge extends StatelessWidget {
     final s = raw.trim();
     final lower = s.toLowerCase();
     if (lower.contains('ready for collection') || lower == 'documents ready for collection') {
-      return 'Docs Ready';
+      return 'Docs ready';
     }
     if (lower.contains('with security') || lower == 'pending with security') {
-      return 'Security Check';
+      return 'Security check';
     }
     if (lower.contains('with hr') || lower == 'pending with hr') {
-      return 'HR Review';
+      return 'HR review';
     }
     if (lower.contains('drop-off') || lower.contains('scheduled for')) {
       return 'Scheduled';
@@ -52,80 +53,131 @@ class StatusBadge extends StatelessWidget {
       return 'Collected';
     }
     if (lower.contains('under review') || lower.contains('in review')) {
-      return 'In Review';
+      return 'In review';
     }
     if (lower.contains('on duty') || lower == 'active') {
       return 'Active';
     }
     if (lower.contains('off duty') || lower == 'absent') {
-      return 'Off Duty';
+      return 'Off duty';
     }
     if (lower.contains('missing doc') || lower.contains('docs missing')) {
-      return 'Missing Docs';
+      return 'Missing docs';
     }
+    if (lower == 'pending') return 'Pending';
+    if (lower == 'approved') return 'Approved';
+    if (lower == 'rejected') return 'Rejected';
+    if (lower == 'submitted') return 'Submitted';
     return s;
   }
 
   factory StatusBadge.fromStatus(String status, {double? maxWidth}) {
     final conciseLabel = formatStatusLabel(status);
     final s = status.toLowerCase();
-    if (s.contains('on duty') || s.contains('active') || s.contains('approved') || s.contains('delivered') || s.contains('collected') || s.contains('verified')) {
-      return StatusBadge(label: conciseLabel, variant: StatusVariant.success, showDot: true, maxWidth: maxWidth);
-    } else if (s.contains('pending') || s.contains('due') || s.contains('hr') || s.contains('security')) {
-      return StatusBadge(label: conciseLabel, variant: StatusVariant.warning, showDot: true, maxWidth: maxWidth);
-    } else if (s.contains('rejected') || s.contains('alert') || s.contains('absent') || s.contains('off duty')) {
-      return StatusBadge(label: conciseLabel, variant: StatusVariant.danger, showDot: true, maxWidth: maxWidth);
+    if (s.contains('on duty') ||
+        s.contains('active') ||
+        s.contains('approved') ||
+        s.contains('delivered') ||
+        s.contains('collected') ||
+        s.contains('verified')) {
+      return StatusBadge(
+        label: conciseLabel,
+        variant: StatusVariant.success,
+        showDot: true,
+        maxWidth: maxWidth,
+      );
+    } else if (s.contains('pending') ||
+        s.contains('due') ||
+        s.contains('hr') ||
+        s.contains('security')) {
+      return StatusBadge(
+        label: conciseLabel,
+        variant: StatusVariant.warning,
+        showDot: true,
+        maxWidth: maxWidth,
+      );
+    } else if (s.contains('rejected') ||
+        s.contains('alert') ||
+        s.contains('absent') ||
+        s.contains('off duty')) {
+      return StatusBadge(
+        label: conciseLabel,
+        variant: StatusVariant.danger,
+        showDot: true,
+        maxWidth: maxWidth,
+      );
     } else if (s.contains('ready') || s.contains('shift') || s.contains('scheduled')) {
-      return StatusBadge(label: conciseLabel, variant: StatusVariant.info, maxWidth: maxWidth);
-    } else if (s.contains('supervisor') || s.contains('campaign')) {
-      return StatusBadge(label: conciseLabel, variant: StatusVariant.purple, maxWidth: maxWidth);
+      return StatusBadge(
+        label: conciseLabel,
+        variant: StatusVariant.info,
+        maxWidth: maxWidth,
+      );
     }
-    return StatusBadge(label: conciseLabel, variant: StatusVariant.neutral, maxWidth: maxWidth);
+    return StatusBadge(
+      label: conciseLabel,
+      variant: StatusVariant.neutral,
+      maxWidth: maxWidth,
+    );
   }
 
-  Color get _bg {
+  Color _bg(AppTokens t) {
     switch (variant) {
       case StatusVariant.success:
-        return AppColors.successSoft;
+        return t.successSoft;
       case StatusVariant.warning:
-        return AppColors.warningSoft;
+        return t.warningSoft;
       case StatusVariant.danger:
-        return AppColors.dangerSoft;
+        return t.dangerSoft;
       case StatusVariant.info:
-        return AppColors.accentSoft;
+        return t.accentSoft;
       case StatusVariant.purple:
-        return AppColors.purpleSoft;
       case StatusVariant.neutral:
-        return AppColors.surfaceMuted;
+        return t.surfaceSubtle;
     }
   }
 
-  Color get _text {
+  Color _fg(AppTokens t) {
     switch (variant) {
       case StatusVariant.success:
-        return AppColors.success;
+        return t.success;
       case StatusVariant.warning:
-        return AppColors.warning;
+        return t.warning;
       case StatusVariant.danger:
-        return AppColors.danger;
+        return t.danger;
       case StatusVariant.info:
-        return AppColors.accent;
+        return t.accent;
       case StatusVariant.purple:
-        return AppColors.purple;
       case StatusVariant.neutral:
-        return AppColors.textSecondary;
+        return t.textSecondary;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    Widget badge = Container(
-      height: 24,
+    final t = context.tokens;
+    final fg = _fg(t);
+    final bg = _bg(t);
+    final safeSize = fontSize < 11.0 ? 11.0 : fontSize;
+
+    final labelText = Text(
+      label,
+      style: AppText.caption.copyWith(
+        fontSize: safeSize,
+        fontWeight: FontWeight.w600,
+        color: fg,
+        height: 1.2,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    final Widget badge = Container(
+      constraints: const BoxConstraints(minHeight: 22),
       padding: padding,
       decoration: BoxDecoration(
-        color: _bg,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: AppColors.statusBorder(_text), width: 1.0),
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.xs),
+        border: Border.all(color: t.statusBorder(fg), width: 1.0),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -136,48 +188,17 @@ class StatusBadge extends StatelessWidget {
               width: 6.0,
               height: 6.0,
               decoration: BoxDecoration(
-                color: _text,
+                color: fg,
                 shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: _text.withOpacity(0.45),
-                    blurRadius: 6,
-                    spreadRadius: 1,
-                  ),
-                ],
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
           ],
           if (icon != null) ...[
-            Icon(icon, size: fontSize + 2, color: _text),
+            Icon(icon, size: safeSize + 1.5, color: fg),
             const SizedBox(width: 4),
           ],
-          if (maxWidth != null)
-            Flexible(
-              child: Text(
-                label.toUpperCase(),
-                style: AppText.micro.copyWith(
-                  fontSize: fontSize,
-                  color: _text,
-                  height: 1.1,
-                  letterSpacing: 0.3,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            )
-          else
-            Text(
-              label.toUpperCase(),
-              style: AppText.micro.copyWith(
-                fontSize: fontSize,
-                color: _text,
-                height: 1.1,
-                letterSpacing: 0.3,
-              ),
-              maxLines: 1,
-            ),
+          maxWidth != null ? Flexible(child: labelText) : Flexible(fit: FlexFit.loose, child: labelText),
         ],
       ),
     );

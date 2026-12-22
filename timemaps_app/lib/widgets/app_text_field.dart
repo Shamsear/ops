@@ -12,11 +12,14 @@ class AppTextField extends StatelessWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextInputAction? textInputAction;
+  final Iterable<String>? autofillHints;
   final int minLines;
   final int maxLines;
   final bool readOnly;
+  final bool isMono;
   final VoidCallback? onTap;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final FormFieldValidator<String>? validator;
   final bool autofocus;
   final FocusNode? focusNode;
@@ -33,11 +36,14 @@ class AppTextField extends StatelessWidget {
     this.obscureText = false,
     this.keyboardType,
     this.textInputAction,
+    this.autofillHints,
     this.minLines = 1,
     this.maxLines = 1,
     this.readOnly = false,
+    this.isMono = false,
     this.onTap,
     this.onChanged,
+    this.onSubmitted,
     this.validator,
     this.autofocus = false,
     this.focusNode,
@@ -45,14 +51,18 @@ class AppTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final textStyle = (isMono ? AppText.mono.copyWith(fontSize: 13.5) : AppText.body)
+        .copyWith(color: t.textPrimary);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         if (label != null) ...[
           Text(
-            label!.toUpperCase(),
-            style: AppText.micro.copyWith(color: AppColors.textMuted),
+            label!,
+            style: AppText.label.copyWith(color: t.textSecondary),
           ),
           const SizedBox(height: 6),
         ],
@@ -62,32 +72,35 @@ class AppTextField extends StatelessWidget {
           obscureText: obscureText,
           keyboardType: keyboardType,
           textInputAction: textInputAction,
+          autofillHints: autofillHints,
           minLines: minLines,
           maxLines: maxLines,
           readOnly: readOnly,
           onTap: onTap,
           onChanged: onChanged,
+          onFieldSubmitted: onSubmitted,
           validator: validator,
           autofocus: autofocus,
-          style: AppText.body,
+          style: textStyle,
           decoration: InputDecoration(
             hintText: hint,
             helperText: helperText,
             errorText: errorText,
+            errorMaxLines: 2,
             prefixIcon: prefixIcon != null
                 ? Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 8),
+                    padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
                     child: prefixIcon,
                   )
                 : null,
             prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
             suffixIcon: suffixIcon != null
                 ? Padding(
-                    padding: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsetsDirectional.only(end: 4),
                     child: suffixIcon,
                   )
                 : null,
-            suffixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            suffixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 44),
           ),
         ),
       ],

@@ -16,17 +16,20 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
   final _emailController = TextEditingController();
   String _selectedNationality = 'Filipino';
   List<String> _nationalities = [
+    'African',
+    'Arabic',
+    'Egyptian',
     'Filipino',
     'Indian',
-    'Pakistani',
     'Nepalese',
-    'Arabic',
-    'African',
-    'Egyptian',
+    'Pakistani',
   ];
 
   String _gender = 'FEMALE';
   bool _isSaving = false;
+  String? _nameError;
+  String? _phoneError;
+  String? _emailError;
 
   @override
   void initState() {
@@ -36,12 +39,9 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
 
   Future<void> _loadNationalities() async {
     final list = await ApiService.getDistinctNationalities();
-    if (mounted) {
+    if (mounted && list.isNotEmpty) {
       setState(() {
-        _nationalities = list;
-        if (!_nationalities.contains(_selectedNationality)) {
-          _nationalities.insert(0, _selectedNationality);
-        }
+        _nationalities = {..._nationalities, ...list}.toList()..sort();
       });
     }
   }
@@ -57,27 +57,28 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
   Future<void> _handleSave() async {
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
-    if (name.isEmpty || phone.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Please enter Full Name and Phone Number',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
+    final email = _emailController.text.trim();
+
+    final nameErr = name.isEmpty ? 'Enter the promoter\'s full name.' : null;
+    final phoneErr = phone.isEmpty ? 'Enter a UAE mobile phone number.' : null;
+    final emailErr = email.isNotEmpty && (!email.contains('@') || !email.contains('.'))
+        ? 'Enter a valid email address.'
+        : null;
+
+    if (nameErr != null || phoneErr != null || emailErr != null) {
+      setState(() {
+        _nameError = nameErr;
+        _phoneError = phoneErr;
+        _emailError = emailErr;
+      });
       return;
     }
 
     setState(() => _isSaving = true);
-
     final promoter = await ApiService.createPromoter(
       name: name,
       phone: phone,
-      email: _emailController.text.trim().isEmpty ? null : _emailController.text.trim(),
+      email: email.isEmpty ? null : email,
       gender: _gender,
       nationality: _selectedNationality.trim().isEmpty ? null : _selectedNationality.trim(),
     );
@@ -87,37 +88,14 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
 
     if (promoter != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Promoter "${promoter.name}" registered to roster! 👤',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+        SnackBar(content: Text('Promoter "${promoter.name}" added to roster.')),
       );
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Failed to register promoter. Please try again.',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not register promoter. Try again.'),
         ),
       );
     }
@@ -125,121 +103,99 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'Register Promoter',
-      subtitle: 'Onboard staff to national operations roster',
-      actions: const [
-        Padding(
-          padding: EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: 'Roster',
-            variant: StatusVariant.neutral,
-            showDot: false,
-          ),
-        ),
-      ],
+      leading: const BackButton(),
+      title: 'Register promoter',
+      subtitle: 'Add field staff to the active roster',
       floatingBottom: StickyActionBar(
-        primaryLabel: _isSaving ? 'Registering...' : 'Register to Active Roster',
-        primaryIcon: Icons.person_add_rounded,
+        primaryLabel: _isSaving ? 'Registering...' : 'Register promoter',
+        primaryIcon: Icons.person_add_outlined,
         primaryLoading: _isSaving,
         onPrimaryPressed: _isSaving ? null : _handleSave,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Card 1: Staff Identity
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionHeader(
-                  icon: Icons.person_outline_rounded,
-                  iconColor: AppColors.primary,
-                  microLabel: 'STAFF IDENTITY',
-                  title: 'Personal Information',
-                ),
-                const SizedBox(height: AppSpacing.md),
+                const SectionHeader(title: 'Personal details', bottomGap: 12),
                 AppTextField(
                   controller: _nameController,
-                  label: 'Full Legal Name *',
+                  label: 'Full legal name',
                   hint: 'e.g. Sony Mathew',
+                  errorText: _nameError,
+                  onChanged: (_) {
+                    if (_nameError != null) setState(() => _nameError = null);
+                  },
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 14),
                 AppTextField(
                   controller: _phoneController,
-                  label: 'UAE Mobile Phone *',
+                  label: 'UAE mobile phone',
                   hint: '+971 50 123 4567',
+                  errorText: _phoneError,
                   keyboardType: TextInputType.phone,
+                  isMono: true,
+                  onChanged: (_) {
+                    if (_phoneError != null) setState(() => _phoneError = null);
+                  },
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 14),
                 AppTextField(
                   controller: _emailController,
-                  label: 'Work / Personal Email (Optional)',
-                  hint: 'sony@imlme.com',
+                  label: 'Email (optional)',
+                  hint: 'name@imlme.com',
+                  errorText: _emailError,
                   keyboardType: TextInputType.emailAddress,
+                  onChanged: (_) {
+                    if (_emailError != null) setState(() => _emailError = null);
+                  },
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sectionGap),
-
-          // Card 2: Demographics & Nationality
+          const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionHeader(
-                  icon: Icons.public_outlined,
-                  iconColor: AppColors.accent,
-                  microLabel: 'DEMOGRAPHICS',
-                  title: 'Gender & Nationality',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'GENDER *',
-                  style: AppText.micro.copyWith(color: AppColors.textMuted),
-                ),
+                const SectionHeader(title: 'Profile', bottomGap: 12),
+                Text('Gender', style: AppText.label.copyWith(color: t.textSecondary)),
                 const SizedBox(height: 6),
-                Row(
-                  children: [
-                    FilterPill(
-                      label: 'Female',
-                      isSelected: _gender == 'FEMALE',
-                      onTap: () => setState(() => _gender = 'FEMALE'),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    FilterPill(
-                      label: 'Male',
-                      isSelected: _gender == 'MALE',
-                      onTap: () => setState(() => _gender = 'MALE'),
-                    ),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'FEMALE', label: Text('Female')),
+                    ButtonSegment(value: 'MALE', label: Text('Male')),
                   ],
+                  selected: {_gender},
+                  showSelectedIcon: false,
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) setState(() => _gender = sel.first);
+                  },
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 14),
                 SearchableSelectField<String>(
                   label: 'Nationality',
                   value: _selectedNationality,
-                  hintText: 'Select or type any nationality',
+                  hintText: 'Select or type nationality',
                   allowCustomValue: true,
-                  prefixIcon: const Icon(Icons.public_rounded, size: 20, color: AppColors.accent),
                   options: _nationalities
-                      .map((nat) => SearchableOption<String>(value: nat, label: nat))
+                      .map((n) => SearchableOption<String>(value: n, label: n))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedNationality = val);
-                    }
+                    if (val != null) setState(() => _selectedNationality = val);
                   },
                   onCustomValueSubmitted: (val) {
                     setState(() {
                       _selectedNationality = val;
                       if (!_nationalities.contains(val)) {
-                        _nationalities.insert(0, val);
+                        _nationalities.add(val);
+                        _nationalities.sort();
                       }
                     });
                   },
@@ -247,7 +203,6 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sectionGap),
         ],
       ),
     );

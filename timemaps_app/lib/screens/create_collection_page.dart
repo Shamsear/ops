@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
 import 'create_store_page.dart';
 
@@ -21,6 +22,21 @@ class CreateCollectionPage extends StatefulWidget {
 }
 
 class _CreateCollectionPageState extends State<CreateCollectionPage> {
+  static const List<String> _depots = [
+    'Main Warehouse - Al Quoz',
+    'Sharjah Depot',
+    'Abu Dhabi Hub',
+  ];
+
+  static const List<String> _quickItems = [
+    'Full stand teardown',
+    '1x Pop-up display stand',
+    '2x Rollup banners',
+    'Remaining stock and samples',
+    'Podium and brochure racks',
+    'Complete venue clearance',
+  ];
+
   List<ProjectModel> _projects = [];
   List<StoreModel> _stores = [];
   List<UserModel> _supervisors = [];
@@ -30,23 +46,17 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
   UserModel? _selectedSupervisor;
 
   DateTime _collectionDate = DateTime.now().add(const Duration(days: 4));
-  String _destinationDepot = 'Main Warehouse - Al Quoz';
-  final _itemsController = TextEditingController(
-    text: '1x Pop-up Display Stand, 2x Rollup Banners, Unused POSM',
-  );
+  String _destinationDepot = _depots.first;
+  final _itemsController = TextEditingController();
   final _teardownNotesController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
-
-  final List<String> _quickCollectionPills = [
-    'Full Stand Teardown',
-    '1x Pop-up Display Stand',
-    '2x Rollup Banners',
-    'Remaining Stock & Samples',
-    'Podium & Brochure Racks',
-    'Complete Venue Clearance',
-  ];
+  String? _projectError;
+  String? _storeError;
+  String? _supervisorError;
+  String? _itemsError;
+  String? _loadError;
 
   @override
   void initState() {
@@ -62,19 +72,25 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
   }
 
   Future<void> _loadFormData() async {
-    setState(() => _isLoading = true);
-    final projects = await ApiService.getProjects();
-    final stores = await ApiService.getStores();
-    final supervisors = await ApiService.getSupervisors();
-
-    if (mounted) {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getStores(),
+        ApiService.getSupervisors(),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _projects = projects;
-        _stores = stores;
-        _supervisors = supervisors;
+        _projects = results[0] as List<ProjectModel>;
+        _stores = results[1] as List<StoreModel>;
+        _supervisors = results[2] as List<UserModel>;
 
         if (widget.preselectedProjectId != null) {
-          _selectedProject = _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
+          _selectedProject =
+              _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
         }
         _selectedProject ??= _projects.isNotEmpty ? _projects.first : null;
 
@@ -83,52 +99,70 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
         }
         _selectedStore ??= _stores.isNotEmpty ? _stores.first : null;
 
-        if (_selectedSupervisor != null) {
-          _selectedSupervisor = _supervisors.where((s) => s.id == _selectedSupervisor!.id).firstOrNull ??
-              (_supervisors.isNotEmpty ? _supervisors.first : null);
-        } else {
-          _selectedSupervisor = _supervisors.isNotEmpty ? _supervisors.first : null;
-        }
+        _selectedSupervisor = _selectedSupervisor != null
+            ? (_supervisors.where((s) => s.id == _selectedSupervisor!.id).firstOrNull ??
+                (_supervisors.isNotEmpty ? _supervisors.first : null))
+            : (_supervisors.isNotEmpty ? _supervisors.first : null);
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load projects, stores, or supervisors.';
       });
     }
   }
 
-  void _addCollectionItem(String item) {
-    final current = _itemsController.text.trim();
-    if (current.isEmpty) {
-      _itemsController.text = item;
-    } else if (!current.contains(item)) {
-      _itemsController.text = '$current, $item';
+  void _toggleItem(String item) {
+    final parts = _itemsController.text
+        .trim()
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (parts.any((e) => e.toLowerCase() == item.toLowerCase())) {
+      parts.removeWhere((e) => e.toLowerCase() == item.toLowerCase());
+    } else {
+      parts.add(item);
     }
+    setState(() {
+      _itemsController.text = parts.join(', ');
+      _itemsError = null;
+    });
+  }
+
+  String _composeCollectionNotes() {
+    final notes = _teardownNotesController.text.trim();
+    if (notes.isEmpty) return 'Depot: $_destinationDepot';
+    return 'Depot: $_destinationDepot | $notes';
   }
 
   Future<void> _handleSave() async {
-    if (_selectedProject == null) {
-      _showWarning('Please select Campaign Roadshow');
-      return;
-    }
-    if (_selectedStore == null) {
-      _showWarning('Please select Store Location');
-      return;
-    }
-    if (_selectedSupervisor == null) {
-      _showWarning('Please assign a Supervisor / Logistics Driver');
-      return;
-    }
-    if (_itemsController.text.trim().isEmpty) {
-      _showWarning('Please specify items to collect and return');
+    final items = _itemsController.text.trim();
+    final projErr = _selectedProject == null ? 'Select a campaign.' : null;
+    final storeErr = _selectedStore == null ? 'Select a store.' : null;
+    final supErr = _selectedSupervisor == null ? 'Assign a supervisor.' : null;
+    final itemsErr = items.isEmpty ? 'List at least one item to collect.' : null;
+
+    if (projErr != null || storeErr != null || supErr != null || itemsErr != null) {
+      setState(() {
+        _projectError = projErr;
+        _storeError = storeErr;
+        _supervisorError = supErr;
+        _itemsError = itemsErr;
+      });
       return;
     }
 
     setState(() => _isSaving = true);
-
     final success = await ApiService.createCollection(
       projectId: _selectedProject!.id,
       storeId: _selectedStore!.id,
       supervisorId: _selectedSupervisor!.id,
       scheduledDate: DateFormat('yyyy-MM-dd').format(_collectionDate),
-      itemsToCollect: _itemsController.text.trim(),
+      itemsToCollect: items,
+      collectionNotes: _composeCollectionNotes(),
     );
 
     if (!mounted) return;
@@ -136,346 +170,194 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
 
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Stand collection booked from ${_selectedStore!.storeName}!',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+        SnackBar(content: Text('Collection booked from ${_selectedStore!.storeName}.')),
       );
       Navigator.pop(context, true);
     } else {
-      _showWarning('Failed to schedule collection. Please try again.');
-    }
-  }
-
-  void _showWarning(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.danger,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not book collection. Check connection and try again.'),
         ),
-      ),
-    );
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final itemsLower = _itemsController.text.toLowerCase();
+
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'Stand Collection',
-      subtitle: 'Post-campaign equipment retrieval',
-      actions: const [
-        Padding(
-          padding: EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: 'Collection',
-            variant: StatusVariant.info,
-            showDot: true,
-          ),
-        ),
-      ],
+      leading: const BackButton(),
+      title: 'Return collection',
+      subtitle: 'Schedule fixture teardown and warehouse return',
       floatingBottom: StickyActionBar(
         summaryText: _selectedStore != null
-            ? '${_selectedStore!.retailer} • ${_selectedStore!.emirate} (${DateFormat("dd MMM").format(_collectionDate)})'
+            ? '${_selectedStore!.retailer} · ${_selectedStore!.emirate} · ${DateFormat("d MMM").format(_collectionDate)}'
             : null,
-        primaryLabel: _isSaving ? 'Dispatching...' : 'Dispatch Retrieval Task',
+        primaryLabel: _isSaving ? 'Booking...' : 'Book collection',
         primaryIcon: Icons.repeat_rounded,
         primaryLoading: _isSaving,
-        onPrimaryPressed: _isSaving ? null : _handleSave,
+        onPrimaryPressed: _isSaving || _isLoading ? null : _handleSave,
       ),
       body: _isLoading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Guidance Banner
-                AppCard.flat(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    children: [
-                      const IconBox(
-                        icon: Icons.repeat_rounded,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Post-Campaign Material Retrieval', style: AppText.bodyBold),
-                            const SizedBox(height: 2),
+          ? const AppSkeletonList(count: 3)
+          : _loadError != null
+              ? EmptyState.error(message: _loadError!, onRetry: _loadFormData)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SectionHeader(
+                            title: 'Pickup venue',
+                            bottomGap: 12,
+                            trailing: AppButton.text(
+                              label: 'New store',
+                              icon: Icons.add_rounded,
+                              autoWidth: true,
+                              height: 36,
+                              onPressed: () async {
+                                final created = await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(builder: (_) => const CreateStorePage()),
+                                );
+                                if (created == true && mounted) _loadFormData();
+                              },
+                            ),
+                          ),
+                          SearchableSelectField<ProjectModel>(
+                            label: 'Campaign',
+                            value: _selectedProject,
+                            errorText: _projectError,
+                            options: _projects
+                                .map((p) => SearchableOption<ProjectModel>(
+                                      value: p,
+                                      label: p.name,
+                                      subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct client',
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() {
+                              _selectedProject = p;
+                              _projectError = null;
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<StoreModel>(
+                            label: 'Store',
+                            value: _selectedStore,
+                            errorText: _storeError,
+                            options: _stores
+                                .map((s) => SearchableOption<StoreModel>(
+                                      value: s,
+                                      label: s.storeName,
+                                      subtitle: '${s.retailer} · ${s.emirate}',
+                                    ))
+                                .toList(),
+                            onChanged: (s) => setState(() {
+                              _selectedStore = s;
+                              _storeError = null;
+                            }),
+                          ),
+                          if (_selectedStore != null) ...[
+                            const SizedBox(height: 6),
                             Text(
-                              'Schedule stand dismantling and excess stock return with logistics team.',
-                              style: AppText.caption,
+                              '${_selectedStore!.retailer} · ${_selectedStore!.emirate}'
+                              '${_selectedStore!.smnContact != null ? " · SMN ${_selectedStore!.smnContact}" : ""}',
+                              style: AppText.caption.copyWith(color: t.textMuted),
                             ),
                           ],
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 1: Retrieval Store Location
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SectionHeader(
-                        icon: Icons.storefront_rounded,
-                        iconColor: AppColors.primary,
-                        microLabel: 'RETRIEVAL VENUE',
-                        title: 'Store Location for Pick-up',
-                        trailing: TextButton.icon(
-                          onPressed: () async {
-                            final newStore = await Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const CreateStorePage()),
-                            );
-                            if (newStore == true) _loadFormData();
-                          },
-                          icon: const Icon(Icons.add_rounded, size: 14, color: AppColors.accent),
-                          label: Text(
-                            'Store',
-                            style: AppText.caption.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.accent,
-                            ),
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<ProjectModel>(
-                        label: 'Campaign Project *',
-                        value: _selectedProject,
-                        options: _projects
-                            .map((p) => SearchableOption<ProjectModel>(
-                                  value: p,
-                                  label: p.name,
-                                  subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct Client',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.campaign_outlined, size: 20),
-                        onChanged: (p) => setState(() => _selectedProject = p),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<StoreModel>(
-                        label: 'Store Location *',
-                        value: _selectedStore,
-                        options: _stores
-                            .map((s) => SearchableOption<StoreModel>(
-                                  value: s,
-                                  label: s.storeName,
-                                  subtitle: '${s.retailer} • ${s.emirate} • Code: ${s.customerCode ?? "N/A"}',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.storefront_outlined, size: 20),
-                        onChanged: (s) => setState(() => _selectedStore = s),
-                      ),
-                      if (_selectedStore != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        AppCard.flat(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                          child: Row(
-                            children: [
-                              InitialsAvatar(name: _selectedStore!.retailer, size: 24),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  '${_selectedStore!.retailer} • ${_selectedStore!.emirate} • Lead: ${_selectedStore!.smnContact ?? "Operations"}',
-                                  style: AppText.caption.copyWith(fontWeight: FontWeight.w600),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 2: Retrieval Schedule & Driver
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.person_pin_circle_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'LOGISTICS ASSIGNMENT',
-                        title: 'Assigned Driver & Date',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<UserModel>(
-                        label: 'Assigned Supervisor (to Collect) *',
-                        value: _selectedSupervisor,
-                        options: _supervisors
-                            .map((u) => SearchableOption<UserModel>(
-                                  value: u,
-                                  label: u.name,
-                                  subtitle: '${u.phone} • ${u.role}',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.manage_accounts_outlined, size: 20),
-                        onChanged: (u) => setState(() => _selectedSupervisor = u),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppDateField(
-                        label: 'Target Collection Date *',
-                        value: _collectionDate,
-                        onChanged: (picked) => setState(() => _collectionDate = picked),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        'RETURN DESTINATION DEPOT',
-                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          'Main Warehouse - Al Quoz',
-                          'Sharjah Depot',
-                          'Abu Dhabi Hub',
-                        ].map((depot) {
-                          return FilterPill(
-                            label: depot,
-                            isSelected: _destinationDepot == depot,
-                            onTap: () => setState(() => _destinationDepot = depot),
-                          );
-                        }).toList(),
+                          const SectionHeader(title: 'Retrieval assignment', bottomGap: 12),
+                          SearchableSelectField<UserModel>(
+                            label: 'Assigned supervisor',
+                            value: _selectedSupervisor,
+                            errorText: _supervisorError,
+                            options: _supervisors
+                                .map((u) => SearchableOption<UserModel>(
+                                      value: u,
+                                      label: u.name,
+                                      subtitle: '${u.phone} · ${formatRoleLabel(u.role)}',
+                                    ))
+                                .toList(),
+                            onChanged: (u) => setState(() {
+                              _selectedSupervisor = u;
+                              _supervisorError = null;
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          AppDateField(
+                            label: 'Collection date',
+                            value: _collectionDate,
+                            onChanged: (picked) => setState(() => _collectionDate = picked),
+                          ),
+                          const SizedBox(height: 14),
+                          Text('Return depot', style: AppText.label.copyWith(color: t.textSecondary)),
+                          const SizedBox(height: 4),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 0,
+                            children: _depots
+                                .map((d) => FilterPill(
+                                      label: d,
+                                      isSelected: _destinationDepot == d,
+                                      onTap: () => setState(() => _destinationDepot = d),
+                                    ))
+                                .toList(),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Items to collect', bottomGap: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 0,
+                            children: _quickItems.map((item) {
+                              final selected = itemsLower.contains(item.toLowerCase());
+                              return FilterPill(
+                                label: item,
+                                isSelected: selected,
+                                onTap: () => _toggleItem(item),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 10),
+                          AppTextField(
+                            controller: _itemsController,
+                            label: 'Collection list',
+                            hint: 'e.g. 1x Pop-up display stand, 2x Rollup banners',
+                            errorText: _itemsError,
+                            maxLines: 3,
+                            onChanged: (_) => setState(() => _itemsError = null),
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            controller: _teardownNotesController,
+                            label: 'Teardown and clearance notes (optional)',
+                            hint: 'e.g. Collect after 22:00 closing; gate pass at manager desk',
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 3: Items to Collect
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.inventory_2_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'ITEMS TO RETRIEVE',
-                        title: 'Equipment & Stock Recovery',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        'QUICK ADD ITEMS (TAP TO APPEND)',
-                        style: AppText.micro.copyWith(color: AppColors.textMuted),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: _quickCollectionPills.map((item) {
-                          return InkWell(
-                            onTap: () => _addCollectionItem(item),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                              decoration: BoxDecoration(
-                                color: AppColors.surfaceMuted,
-                                borderRadius: BorderRadius.circular(AppRadius.pill),
-                                border: Border.all(color: AppColors.borderSubtle, width: 1.0),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.add_rounded, size: 12, color: AppColors.accent),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    item,
-                                    style: AppText.caption.copyWith(fontWeight: FontWeight.w600),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppTextField(
-                        controller: _itemsController,
-                        label: 'Detailed Items & Hardware to Retrieve *',
-                        hint: 'e.g. 1x Pop-up Display Stand, 2x Rollup Banners, Unused POSM',
-                        maxLines: 3,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // Section 4: Teardown & Security Clearance Notes
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.assignment_turned_in_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'CLEARANCE NOTES',
-                        title: 'Dismantling & Security Permit',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppTextField(
-                        controller: _teardownNotesController,
-                        label: 'Teardown Instructions (Optional)',
-                        hint: 'e.g. Collect after 10 PM mall closing; gate pass approval on file with store manager',
-                        maxLines: 2,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-              ],
-            ),
     );
   }
 }

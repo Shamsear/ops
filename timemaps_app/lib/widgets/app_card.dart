@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// 36x36 (or 28x28 compact) tinted container for icons
+/// Compact container for monochrome/semantic icons (flat Swiss surface).
 class IconBox extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -22,17 +22,18 @@ class IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final boxSize = size ?? (isCompact ? 28.0 : 36.0);
-    final iSize = iconSize ?? (isCompact ? 15.0 : 18.0);
-    final radius = isCompact ? 8.0 : AppRadius.iconBox;
-    final bg = backgroundColor ?? color.withOpacity(0.12);
+    final iSize = iconSize ?? (isCompact ? 16.0 : 18.0);
+    final bg = backgroundColor ?? t.surfaceSubtle;
 
     return Container(
       width: boxSize,
       height: boxSize,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        border: Border.all(color: t.borderSubtle, width: 1.0),
       ),
       child: Center(
         child: Icon(icon, size: iSize, color: color),
@@ -41,7 +42,7 @@ class IconBox extends StatelessWidget {
   }
 }
 
-/// MyWisdom elevated white card with subtle border and dual ambient shadow
+/// Flat Swiss hairline card (zero drop shadow, 1px border).
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -79,12 +80,20 @@ class AppCard extends StatelessWidget {
     this.border,
   }) : isFlat = true;
 
+  /// Groups rows inside a single bordered card separated by 1px hairline dividers.
+  static Widget grouped({
+    Key? key,
+    required List<Widget> children,
+  }) {
+    return _GroupedAppCard(key: key, children: children);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cardColor = color ?? (isFlat ? AppColors.surfaceMuted : AppColors.surface);
-    final borderRadius = BorderRadius.circular(isFlat ? AppRadius.inner : AppRadius.card);
-    final cardBorder = border ?? (isFlat ? BorderSide.none : const BorderSide(color: AppColors.borderSubtle, width: 1.0));
-    final shadows = isFlat ? const <BoxShadow>[] : AppShadows.card;
+    final t = context.tokens;
+    final cardColor = color ?? (isFlat ? t.surfaceSubtle : t.surface);
+    final borderRadius = BorderRadius.circular(isFlat ? AppRadius.sm : AppRadius.md);
+    final cardBorder = border ?? (isFlat ? BorderSide.none : BorderSide(color: t.borderSubtle, width: 1.0));
 
     Widget current = Container(
       padding: padding,
@@ -92,7 +101,6 @@ class AppCard extends StatelessWidget {
         color: cardColor,
         borderRadius: borderRadius,
         border: cardBorder != BorderSide.none ? Border.fromBorderSide(cardBorder) : null,
-        boxShadow: shadows,
       ),
       child: child,
     );
@@ -100,6 +108,7 @@ class AppCard extends StatelessWidget {
     if (onTap != null) {
       current = Material(
         color: Colors.transparent,
+        borderRadius: borderRadius,
         child: InkWell(
           onTap: onTap,
           borderRadius: borderRadius,
@@ -109,5 +118,34 @@ class AppCard extends StatelessWidget {
     }
 
     return current;
+  }
+}
+
+class _GroupedAppCard extends StatelessWidget {
+  final List<Widget> children;
+
+  const _GroupedAppCard({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: t.borderSubtle, width: 1.0),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < children.length; i++) ...[
+            if (i > 0) Divider(height: 1, thickness: 1, color: t.borderSubtle),
+            children[i],
+          ],
+        ],
+      ),
+    );
   }
 }

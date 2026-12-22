@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
@@ -17,20 +18,31 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
   @override
   bool get wantKeepAlive => true;
 
+  static const List<String> _stages = [
+    'Documents ready for collection',
+    'Submitted',
+    'Pending with HR',
+    'Pending with security',
+    'Approved',
+    'Rejected',
+  ];
+
+  static const List<String> _filterTabs = [
+    'All',
+    'Pending with HR',
+    'Pending with security',
+    'Documents ready for collection',
+    'Approved',
+    'Rejected',
+  ];
+
   bool _isLoading = true;
-  List<BadgeModel> _badges = [];
+  String? _loadError;
+  List<BadgeModel> _allBadges = [];
   String _selectedFilter = 'All';
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
-
-  final List<String> _filterTabs = [
-    'All',
-    'Approved',
-    'Pending with security',
-    'Pending with HR',
-    'Documents ready for collection',
-    'Rejected',
-  ];
+  Timer? _searchDebounce;
 
   @override
   void initState() {
@@ -40,428 +52,556 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen> with AutomaticK
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadBadges() async {
-    setState(() => _isLoading = true);
-    final badges = await ApiService.getBadges(
-      status: _selectedFilter == 'All' ? null : _selectedFilter,
-      search: _searchQuery.isEmpty ? null : _searchQuery,
-    );
-    if (mounted) {
+    setState(() {
+      if (_allBadges.isEmpty) _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      // Load full unfiltered list so KPI stage counts never collapse when filtering.
+      final badges = await ApiService.getBadges();
+      if (!mounted) return;
       setState(() {
-        _badges = badges;
+        _allBadges = badges;
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load store badge passes. Check your connection and retry.';
       });
     }
   }
 
-  void _onFilterChanged(String filter) {
-    setState(() => _selectedFilter = filter);
-    _loadBadges();
+  void _onSearchChanged(String val) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) setState(() => _searchQuery = val.trim().toLowerCase());
+    });
   }
 
-  Future<void> _updateStatus(BadgeModel badge, String newStatus) async {
-    final success = await ApiService.updateBadgeStatus(badge.id, newStatus);
-    if (success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '${badge.promoterName} permit updated to "$newStatus"',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+  List<BadgeModel> get _filteredBadges {
+    return _allBadges.where((b) {
+      if (_selectedFilter != 'All' &&
+          b.status.toLowerCase() != _selectedFilter.toLowerCase()) {
+        return false;
+      }
+      if (_searchQuery.isEmpty) return true;
+      return b.promoterName.toLowerCase().contains(_searchQuery) ||
+          b.storeName.toLowerCase().contains(_searchQuery) ||
+          b.projectName.toLowerCase().contains(_searchQuery) ||
+          (b.badgeNumber ?? '').toLowerCase().contains(_searchQuery);
+    }).toList();
+  }
+
+  Future<void> _openUpdateSheet(BadgeModel badge) async {
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => _BadgeUpdateSheet(badge: badge, stages: _stages),
+    );
+    if (result == true && mounted) {
       _loadBadges();
     }
+  }
+
+  Future<void> _openCreateBadge() async {
+    final res = await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const CreateBadgePage()),
+    );
+    if (res == true && mounted) _loadBadges();
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final t = context.tokens;
 
-    final hrCount = _badges.where((b) => b.status.toLowerCase().contains('hr')).length;
-    final securityCount = _badges.where((b) => b.status.toLowerCase().contains('security')).length;
-    final approvedCount = _badges.where((b) => b.status.toLowerCase().contains('approved')).length;
+    final hrCount = _allBadges.where((b) => b.status.toLowerCase().contains('hr')).length;
+    final securityCount = _allBadges.where((b) => b.status.toLowerCase().contains('security')).length;
+    final readyCount = _allBadges.where((b) => b.status.toLowerCase().contains('ready')).length;
+    final approvedCount = _allBadges.where((b) => b.status.toLowerCase().contains('approved')).length;
+    final filtered = _filteredBadges;
 
     return AppScreenScaffold(
-      title: 'Store Badge Tracker',
-      subtitle: 'Hypermarket Gate Passes & Mall Permits',
-      leading: widget.isEmbedded ? null : const BackButton(color: AppColors.textPrimary),
-      bottomClearance: widget.isEmbedded,
+      title: 'Badges',
+      subtitle: 'Store gate passes and security clearance',
+      leading: widget.isEmbedded ? null : const BackButton(),
+      bottomClearance: false,
       onRefresh: _loadBadges,
       actions: [
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textPrimary),
-          tooltip: 'Refresh Badges',
-          visualDensity: VisualDensity.compact,
-          onPressed: _loadBadges,
+          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          tooltip: 'New badge application',
+          onPressed: _openCreateBadge,
         ),
-        AppButton(
-          label: 'Pass',
-          icon: Icons.add_rounded,
-          height: 32,
-          autoWidth: true,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          onPressed: () async {
-            final res = await Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const CreateBadgePage()),
-            );
-            if (res == true) _loadBadges();
-          },
-        ),
+        const OperatorHeaderButton(),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Stage KPI Summary Strip
-          Row(
-            children: [
-              Expanded(
-                child: KpiTile(
-                  label: 'HR Review',
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: KpiStrip(
+              items: [
+                KpiStripItem(
+                  label: 'HR review',
                   value: '$hrCount',
-                  icon: Icons.business_outlined,
-                  iconColor: AppColors.warning,
+                  valueColor: hrCount > 0 ? t.warning : t.textPrimary,
                   isSelected: _selectedFilter == 'Pending with HR',
-                  onTap: () => _onFilterChanged(_selectedFilter == 'Pending with HR' ? 'All' : 'Pending with HR'),
+                  onTap: () => setState(() => _selectedFilter =
+                      _selectedFilter == 'Pending with HR' ? 'All' : 'Pending with HR'),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.itemGap),
-              Expanded(
-                child: KpiTile(
-                  label: 'Security Check',
+                KpiStripItem(
+                  label: 'Security',
                   value: '$securityCount',
-                  icon: Icons.security_outlined,
-                  iconColor: AppColors.accent,
+                  valueColor: securityCount > 0 ? t.accent : t.textPrimary,
                   isSelected: _selectedFilter == 'Pending with security',
-                  onTap: () => _onFilterChanged(_selectedFilter == 'Pending with security' ? 'All' : 'Pending with security'),
+                  onTap: () => setState(() => _selectedFilter =
+                      _selectedFilter == 'Pending with security' ? 'All' : 'Pending with security'),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.itemGap),
-              Expanded(
-                child: KpiTile(
+                KpiStripItem(
+                  label: 'Docs ready',
+                  value: '$readyCount',
+                  isSelected: _selectedFilter == 'Documents ready for collection',
+                  onTap: () => setState(() => _selectedFilter =
+                      _selectedFilter == 'Documents ready for collection'
+                          ? 'All'
+                          : 'Documents ready for collection'),
+                ),
+                KpiStripItem(
                   label: 'Approved',
                   value: '$approvedCount',
-                  icon: Icons.verified_user_rounded,
-                  iconColor: AppColors.success,
+                  valueColor: approvedCount > 0 ? t.success : t.textPrimary,
                   isSelected: _selectedFilter == 'Approved',
-                  onTap: () => _onFilterChanged(_selectedFilter == 'Approved' ? 'All' : 'Approved'),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 2. Search & Filter Bar
-          AppCard.compact(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppTextField(
-                  controller: _searchController,
-                  hint: 'Search promoter, store, or pass #...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.accent),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                            _loadBadges();
-                          },
-                        )
-                      : null,
-                  onChanged: (val) {
-                    setState(() => _searchQuery = val.trim());
-                    _loadBadges();
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  height: 32,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _filterTabs.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
-                    itemBuilder: (ctx, i) {
-                      final tab = _filterTabs[i];
-                      return FilterPill(
-                        label: StatusBadge.formatStatusLabel(tab),
-                        isSelected: _selectedFilter == tab,
-                        onTap: () => _onFilterChanged(tab),
-                      );
-                    },
-                  ),
+                  onTap: () => setState(() => _selectedFilter =
+                      _selectedFilter == 'Approved' ? 'All' : 'Approved'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3. Section Header
-          SectionHeader(
-            icon: Icons.badge_outlined,
-            iconColor: AppColors.primary,
-            microLabel: 'Active Pipeline',
-            title: 'Permit Applications',
-            trailing: StatusBadge(
-              label: '${_badges.length} Applications',
-              variant: StatusVariant.info,
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: AppTextField(
+              controller: _searchController,
+              hint: 'Search promoter, store, or pass #...',
+              prefixIcon: Icon(Icons.search_rounded, size: 18, color: t.textMuted),
+              suffixIcon: _searchController.text.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      tooltip: 'Clear search',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    )
+                  : null,
+              onChanged: _onSearchChanged,
             ),
           ),
-
-          // 4. Badges List
-          if (_isLoading)
-            const AppSkeletonList(count: 4)
-          else if (_badges.isEmpty)
-            EmptyState(
-              icon: Icons.badge_outlined,
-              title: 'No badge applications found',
-              description: 'Try adjusting your filter criteria or apply for a new store permit.',
-              actionLabel: 'Apply Store Badge',
-              onAction: () async {
-                final res = await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CreateBadgePage()),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 48,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: _filterTabs.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (ctx, i) {
+                final tab = _filterTabs[i];
+                return FilterPill(
+                  label: StatusBadge.formatStatusLabel(tab),
+                  isSelected: _selectedFilter == tab,
+                  onTap: () => setState(() => _selectedFilter = tab),
                 );
-                if (res == true) _loadBadges();
               },
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: _badges.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.itemGap),
-              itemBuilder: (ctx, index) => _buildBadgeCard(_badges[index]),
             ),
-        ],
-      ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xs)),
+        if (_isLoading)
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
+        else if (_loadError != null)
+          SliverToBoxAdapter(
+            child: EmptyState.error(
+              message: _loadError!,
+              onRetry: _loadBadges,
+            ),
+          )
+        else if (filtered.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.badge_outlined,
+              title: 'No badge passes found',
+              description: _searchQuery.isNotEmpty || _selectedFilter != 'All'
+                  ? 'Clear filters to view all applications.'
+                  : 'Submit a store gate pass application to start tracking.',
+              actionLabel: _searchQuery.isNotEmpty || _selectedFilter != 'All'
+                  ? 'Clear filters'
+                  : 'New pass',
+              onAction: () {
+                if (_searchQuery.isNotEmpty || _selectedFilter != 'All') {
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _selectedFilter = 'All';
+                  });
+                } else {
+                  _openCreateBadge();
+                }
+              },
+            ),
+          )
+        else
+          SliverList.separated(
+            itemCount: filtered.length,
+            separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (ctx, index) => _buildBadgeCard(filtered[index], t),
+          ),
+      ],
     );
   }
 
-  Widget _buildBadgeCard(BadgeModel badge) {
-    final statusLower = badge.status.toLowerCase();
-    int currentStage = 1;
-    if (statusLower.contains('security') || statusLower.contains('collection')) {
-      currentStage = 2;
-    } else if (statusLower.contains('approved')) {
-      currentStage = 3;
+  Widget _buildBadgeCard(BadgeModel badge, AppTokens t) {
+    final s = badge.status.toLowerCase();
+    int stage = 1;
+    if (s.contains('security') || s.contains('ready')) {
+      stage = 2;
+    } else if (s.contains('approved')) {
+      stage = 3;
+    } else if (s.contains('rejected')) {
+      stage = 0;
     }
 
     return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Header: Avatar, Name, Campaign, Status Badge
-          Row(
-            children: [
-              InitialsAvatar(name: badge.promoterName, size: 36),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      badge.promoterName,
-                      style: AppText.bodyBold,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    InitialsAvatar(name: badge.promoterName, size: 36),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            badge.promoterName,
+                            style: AppText.title.copyWith(color: t.textPrimary),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            badge.projectName,
+                            style: AppText.caption.copyWith(color: t.accent),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
                     ),
-                    Text(
-                      badge.projectName.toUpperCase(),
-                      style: AppText.micro.copyWith(color: AppColors.accent),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    const SizedBox(width: 8),
+                    StatusBadge.fromStatus(badge.status),
                   ],
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              StatusBadge.fromStatus(badge.status),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Store Venue & Submitter Info
-          Row(
-            children: [
-              const Icon(Icons.storefront_rounded, size: 15, color: AppColors.textMuted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  '${badge.storeName} • ${badge.emirate}',
-                  style: AppText.body.copyWith(fontWeight: FontWeight.w600),
+                const SizedBox(height: 10),
+                Text(
+                  '${badge.storeName} · ${badge.emirate}',
+                  style: AppText.bodySmall.copyWith(
+                    color: t.textPrimary,
+                    fontWeight: FontWeight.w500,
+                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Submitted by: ${badge.submittedBy}',
-                  style: AppText.caption,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'By ${badge.submittedBy}',
+                        style: AppText.caption.copyWith(color: t.textMuted),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (badge.badgeNumber != null && badge.badgeNumber!.isNotEmpty)
+                      Text(
+                        '#${badge.badgeNumber}',
+                        style: AppText.mono.copyWith(fontSize: 11.5, color: t.textPrimary),
+                      ),
+                  ],
                 ),
-              ),
-              if (badge.badgeNumber != null) ...[
-                const SizedBox(width: 8),
-                Text(
-                  'Pass #: ${badge.badgeNumber}',
-                  style: AppText.caption.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
-                    fontFamily: 'monospace',
+                const SizedBox(height: 10),
+                // 3-step hairline progress bar
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: stage >= 1 ? t.warning : t.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: stage >= 2 ? t.accent : t.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Container(
+                        height: 3,
+                        decoration: BoxDecoration(
+                          color: stage >= 3 ? t.success : t.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'HR',
+                      style: AppText.overline.copyWith(
+                        letterSpacing: 0.2,
+                        color: stage >= 1 ? t.textPrimary : t.textMuted,
+                      ),
+                    ),
+                    Text(
+                      'Security',
+                      style: AppText.overline.copyWith(
+                        letterSpacing: 0.2,
+                        color: stage >= 2 ? t.textPrimary : t.textMuted,
+                      ),
+                    ),
+                    Text(
+                      'Pass',
+                      style: AppText.overline.copyWith(
+                        letterSpacing: 0.2,
+                        color: stage >= 3 ? t.textPrimary : t.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+                if (badge.notes != null && badge.notes!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    badge.notes!,
+                    style: AppText.caption.copyWith(color: t.textSecondary),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                ],
+              ],
+            ),
+          ),
+          Divider(height: 1, color: t.borderSubtle),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 6, 2),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  StatusBadge.formatStatusLabel(badge.status),
+                  style: AppText.caption.copyWith(
+                    color: t.textMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                AppButton.text(
+                  label: 'Update stage',
+                  icon: Icons.edit_outlined,
+                  autoWidth: true,
+                  height: 36,
+                  onPressed: () => _openUpdateSheet(badge),
                 ),
               ],
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3-Segment Stage Progress Bar
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: currentStage >= 1 ? AppColors.warning : AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: currentStage >= 2 ? AppColors.accent : AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: currentStage >= 3 ? AppColors.success : AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text('1. HR Review', style: AppText.micro.copyWith(color: currentStage >= 1 ? AppColors.textPrimary : AppColors.textMuted)),
-              Text('2. Security Check', style: AppText.micro.copyWith(color: currentStage >= 2 ? AppColors.textPrimary : AppColors.textMuted)),
-              Text('3. Gate Pass', style: AppText.micro.copyWith(color: currentStage >= 3 ? AppColors.textPrimary : AppColors.textMuted)),
-            ],
-          ),
-
-          if (badge.notes != null && badge.notes!.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.sm),
-            AppCard.flat(
-              padding: const EdgeInsets.all(8),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline_rounded, size: 14, color: AppColors.textMuted),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      badge.notes!,
-                      style: AppText.caption,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
             ),
-          ],
-          const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1, color: AppColors.borderSubtle),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Stage Advancement Action Button
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Current: ${StatusBadge.formatStatusLabel(badge.status)}',
-                style: AppText.caption.copyWith(fontWeight: FontWeight.w700),
-              ),
-              PopupMenuButton<String>(
-                tooltip: 'Change Stage',
-                onSelected: (newStatus) => _updateStatus(badge, newStatus),
-                itemBuilder: (ctx) => [
-                  _popupItem('Documents ready for collection', 'Ready for collection', Icons.inventory_2_outlined),
-                  _popupItem('Submitted', 'Mark as Submitted', Icons.send_outlined),
-                  _popupItem('Pending with HR', 'Pending with HR', Icons.business_outlined),
-                  _popupItem('Pending with security', 'Pending with Security', Icons.security_outlined),
-                  _popupItem('Approved', 'Approve Badge (Gate Pass)', Icons.check_circle_outline_rounded),
-                  _popupItem('Rejected', 'Reject Application', Icons.cancel_outlined),
-                ],
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: AppColors.surfaceMuted,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                    border: Border.all(color: AppColors.borderSubtle),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Advance Stage',
-                        style: AppText.micro.copyWith(color: AppColors.primary),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.keyboard_arrow_down_rounded, size: 14, color: AppColors.primary),
-                    ],
-                  ),
-                ),
-              ),
-            ],
           ),
         ],
       ),
     );
   }
+}
 
-  PopupMenuItem<String> _popupItem(String value, String label, IconData icon) {
-    return PopupMenuItem(
-      value: value,
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: AppColors.primary),
-          const SizedBox(width: 10),
-          Text(label, style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w700)),
-        ],
+class _BadgeUpdateSheet extends StatefulWidget {
+  final BadgeModel badge;
+  final List<String> stages;
+
+  const _BadgeUpdateSheet({required this.badge, required this.stages});
+
+  @override
+  State<_BadgeUpdateSheet> createState() => _BadgeUpdateSheetState();
+}
+
+class _BadgeUpdateSheetState extends State<_BadgeUpdateSheet> {
+  late String _selectedStatus;
+  late final TextEditingController _badgeNoController;
+  late final TextEditingController _notesController;
+  bool _isSaving = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedStatus = widget.stages.contains(widget.badge.status)
+        ? widget.badge.status
+        : widget.stages.first;
+    _badgeNoController = TextEditingController(text: widget.badge.badgeNumber ?? '');
+    _notesController = TextEditingController(text: widget.badge.notes ?? '');
+  }
+
+  @override
+  void dispose() {
+    _badgeNoController.dispose();
+    _notesController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _isSaving = true;
+      _errorText = null;
+    });
+    final ok = await ApiService.updateBadgeStatus(
+      widget.badge.id,
+      _selectedStatus,
+      badgeNumber: _badgeNoController.text.trim().isEmpty ? null : _badgeNoController.text.trim(),
+      notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
+    );
+    if (!mounted) return;
+    if (ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${widget.badge.promoterName} updated to ${StatusBadge.formatStatusLabel(_selectedStatus)}.',
+          ),
+        ),
+      );
+      Navigator.pop(context, true);
+    } else {
+      setState(() {
+        _isSaving = false;
+        _errorText = 'Could not update pass status. Check connection and try again.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SingleChildScrollView(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: t.borderStrong,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+              ),
+            ),
+            Text(
+              'Update pass stage',
+              style: AppText.titleLarge.copyWith(color: t.textPrimary),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${widget.badge.promoterName} · ${widget.badge.storeName}',
+              style: AppText.caption.copyWith(color: t.textMuted),
+            ),
+            const SizedBox(height: 12),
+            if (_errorText != null) ...[
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: t.dangerSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(color: t.statusBorder(t.danger)),
+                ),
+                child: Text(
+                  _errorText!,
+                  style: AppText.caption.copyWith(color: t.danger),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+            for (final stage in widget.stages)
+              RadioListTile<String>(
+                value: stage,
+                groupValue: _selectedStatus,
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                activeColor: t.accent,
+                title: Text(
+                  StatusBadge.formatStatusLabel(stage),
+                  style: AppText.body.copyWith(color: t.textPrimary),
+                ),
+                onChanged: _isSaving
+                    ? null
+                    : (val) {
+                        if (val != null) setState(() => _selectedStatus = val);
+                      },
+              ),
+            const SizedBox(height: 8),
+            AppTextField(
+              controller: _badgeNoController,
+              label: 'Pass number (optional)',
+              hint: 'e.g. LULU-DXB-9842',
+              isMono: true,
+            ),
+            const SizedBox(height: 12),
+            AppTextField(
+              controller: _notesController,
+              label: 'Notes (optional)',
+              hint: 'Clearance reference or remarks',
+              maxLines: 2,
+            ),
+            const SizedBox(height: 16),
+            AppButton(
+              label: _isSaving ? 'Saving...' : 'Save update',
+              loading: _isSaving,
+              onPressed: _isSaving ? null : _save,
+            ),
+          ],
+        ),
       ),
     );
   }

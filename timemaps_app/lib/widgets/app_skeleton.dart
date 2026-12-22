@@ -11,14 +11,14 @@ class AppSkeleton extends StatefulWidget {
     super.key,
     required this.width,
     required this.height,
-    this.borderRadius = AppRadius.inner,
+    this.borderRadius = AppRadius.xs,
   });
 
   const AppSkeleton.card({
     super.key,
     this.width = double.infinity,
     this.height = 84.0,
-    this.borderRadius = AppRadius.card,
+    this.borderRadius = AppRadius.md,
   });
 
   @override
@@ -34,11 +34,23 @@ class _AppSkeletonState extends State<AppSkeleton> with SingleTickerProviderStat
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    )..repeat(reverse: true);
+      duration: const Duration(milliseconds: 950),
+    );
     _animation = Tween<double>(begin: 0.45, end: 0.95).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      _controller.stop();
+      _controller.value = 0.65;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -49,14 +61,15 @@ class _AppSkeletonState extends State<AppSkeleton> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return AnimatedBuilder(
       animation: _animation,
-      builder: (context, child) {
+      builder: (context, _) {
         return Container(
           width: widget.width,
           height: widget.height,
           decoration: BoxDecoration(
-            color: AppColors.surfaceMuted.withOpacity(_animation.value),
+            color: t.surfaceSubtle.withOpacity(_animation.value),
             borderRadius: BorderRadius.circular(widget.borderRadius),
           ),
         );
@@ -77,6 +90,7 @@ class AppSkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Column(
       children: List.generate(
         count,
@@ -84,20 +98,29 @@ class AppSkeletonList extends StatelessWidget {
           padding: const EdgeInsets.only(bottom: AppSpacing.itemGap),
           child: AppCard(
             padding: const EdgeInsets.all(AppSpacing.cardPadCompact),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppSkeleton(width: 40, height: 40, borderRadius: 11),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const AppSkeleton(width: 140, height: 14, borderRadius: 4),
-                      const SizedBox(height: 6),
-                      AppSkeleton(width: 200, height: 11, borderRadius: 4),
-                    ],
-                  ),
+                Row(
+                  children: [
+                    const AppSkeleton(width: 36, height: 36, borderRadius: AppRadius.sm),
+                    const SizedBox(width: AppSpacing.md),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppSkeleton(width: 160, height: 13),
+                          SizedBox(height: 6),
+                          AppSkeleton(width: 110, height: 11),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 10),
+                Divider(height: 1, color: t.borderSubtle),
+                const SizedBox(height: 10),
+                const AppSkeleton(width: double.infinity, height: 12),
               ],
             ),
           ),

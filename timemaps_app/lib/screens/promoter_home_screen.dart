@@ -4,8 +4,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
-import 'login_screen.dart';
 
 class PromoterHomeScreen extends StatefulWidget {
   final UserModel promoterUser;
@@ -18,134 +18,154 @@ class PromoterHomeScreen extends StatefulWidget {
 
 class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
   bool _isLoading = true;
+  String? _loadError;
   bool _isShiftActive = false;
   DateTime? _shiftStartTime;
   LiveStoreHub? _assignedStore;
   LivePromoterShift? _myShift;
-  String _todayDateStr = '';
-  final List<bool> _checklist = [true, true, false, false];
+  late String _todayDateStr;
+  final List<bool> _checklist = [false, false, false, false];
+
+  static const List<String> _checklistLabels = [
+    'Uniform pressed and store badge visible',
+    'Display stand cleaned and sample stock checked',
+    'Daily customer interaction count updated',
+    'End-of-shift stock count and supervisor sign-off',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _todayDateStr = DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now());
+    _todayDateStr = DateFormat('EEE, d MMM yyyy').format(DateTime.now());
     _loadPromoterShift();
   }
 
   Future<void> _loadPromoterShift() async {
-    setState(() => _isLoading = true);
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
-    final data = await ApiService.getLiveDashboard(date: today);
-    final allStores = (data['live_stores'] as List<LiveStoreHub>?) ?? [];
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final data = await ApiService.getLiveDashboard(date: today);
+      final allStores = (data['live_stores'] as List<LiveStoreHub>?) ?? [];
 
-    LiveStoreHub? matchedStore;
-    LivePromoterShift? matchedShift;
+      LiveStoreHub? matchedStore;
+      LivePromoterShift? matchedShift;
+      final firstToken = widget.promoterUser.name.trim().toLowerCase().split(' ').first;
 
-    // Search for shift with current user's name
-    for (final s in allStores) {
-      for (final p in s.projects) {
-        for (final shift in p.promoters) {
-          if (shift.promoterName.toLowerCase().contains(widget.promoterUser.name.toLowerCase().split(' ').first)) {
-            matchedStore = s;
-            matchedShift = shift;
-            break;
+      for (final s in allStores) {
+        for (final p in s.projects) {
+          for (final shift in p.promoters) {
+            final matchesId = shift.promoterId == widget.promoterUser.id;
+            final matchesName =
+                firstToken.isNotEmpty && shift.promoterName.toLowerCase().contains(firstToken);
+            if (matchesId || matchesName) {
+              matchedStore = s;
+              matchedShift = shift;
+              break;
+            }
           }
+          if (matchedShift != null) break;
         }
+        if (matchedShift != null) break;
       }
-    }
 
-    // Fallback to first store and shift if demo account
-    if (matchedStore == null && allStores.isNotEmpty) {
-      matchedStore = allStores.first;
-      if (matchedStore.projects.isNotEmpty && matchedStore.projects.first.promoters.isNotEmpty) {
-        matchedShift = matchedStore.projects.first.promoters.first;
-      }
-    }
-
-    if (mounted) {
+      if (!mounted) return;
       setState(() {
         _assignedStore = matchedStore;
         _myShift = matchedShift;
         _isLoading = false;
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load today\'s shift. Check your connection and retry.';
+      });
     }
   }
 
-  void _toggleShift() {
-    setState(() {
-      _isShiftActive = !_isShiftActive;
-      if (_isShiftActive) {
+  Future<void> _toggleShift() async {
+    if (!_isShiftActive) {
+      setState(() {
+        _isShiftActive = true;
         _shiftStartTime = DateTime.now();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-            content: Row(
-              children: [
-                const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  'Shift clocked in! Have a high-energy promotional day! 🚀',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                ),
-              ],
-            ),
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Shift started at ${DateFormat('HH:mm').format(_shiftStartTime!)}.',
           ),
-        );
-      } else {
-        _showShiftEndCelebrationModal();
-      }
-    });
+        ),
+      );
+      return;
+    }
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('End today\'s shift?'),
+        content: Text(
+          'Your shift at ${_assignedStore?.storeName ?? "your store"} will be logged as completed.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep active')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('End shift')),
+        ],
+      ),
+    );
+
+    if (confirm == true && mounted) {
+      setState(() {
+        _isShiftActive = false;
+      });
+      _showShiftSummarySheet();
+    }
   }
 
-  void _showShiftEndCelebrationModal() {
-    showModalBottomSheet(
+  void _showShiftSummarySheet() {
+    final t = context.tokens;
+    final completedTasks = _checklist.where((c) => c).length;
+
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-        ),
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: AppSpacing.lg),
-              decoration: BoxDecoration(
-                color: AppColors.borderStrong,
-                borderRadius: BorderRadius.circular(AppRadius.pill),
+      useSafeArea: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: t.borderStrong,
+                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                  ),
+                ),
               ),
-            ),
-            const IconBox(
-              icon: Icons.celebration_rounded,
-              color: AppColors.success,
-              size: 48,
-              iconSize: 26,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Shift Successfully Logged!',
-              style: AppText.display,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Text(
-              'Great work today at ${_assignedStore?.storeName ?? "Store"}! Your attendance and sampling hours have been submitted to your supervisor.',
-              style: AppText.bodySmall,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            AppButton(
-              label: 'Confirm & Close',
-              onPressed: () => Navigator.pop(ctx),
-            ),
-          ],
+              Text(
+                'Shift logged',
+                style: AppText.display.copyWith(color: t.textPrimary),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Completed at ${_assignedStore?.storeName ?? "Store"} · $completedTasks of ${_checklist.length} checklist items checked.',
+                style: AppText.bodySmall.copyWith(color: t.textSecondary),
+              ),
+              const SizedBox(height: 20),
+              AppButton(
+                label: 'Done',
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -153,26 +173,34 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
 
   Future<void> _makeCall(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleanPhone.isEmpty) return;
     final uri = Uri.parse('tel:$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Calling $phone...')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to place call to $phone.')),
+      );
     }
   }
 
   Future<void> _openWhatsApp(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.isEmpty) return;
     final uri = Uri.parse('https://wa.me/$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Opening WhatsApp for $phone...')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Unable to open WhatsApp for $phone.')),
+      );
     }
   }
 
   Future<void> _openMap(String query) async {
-    final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}');
+    final uri = Uri.parse(
+      'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}',
+    );
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
@@ -180,276 +208,261 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final greeting = timeAwareGreeting(DateTime.now());
+    final hasShift = _assignedStore != null && _myShift != null;
+
     return AppScreenScaffold(
-      bottomClearance: false,
-      leading: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: InitialsAvatar(name: widget.promoterUser.name, size: 36),
-      ),
       title: widget.promoterUser.name,
-      subtitle: 'IML Field Specialist • $_todayDateStr',
+      subtitle: _todayDateStr,
+      bottomClearance: false,
+      onRefresh: _loadPromoterShift,
       actions: [
+        const OperatorHeaderButton(),
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textPrimary),
-          onPressed: _loadPromoterShift,
-        ),
-        IconButton(
-          icon: const Icon(Icons.logout_rounded, size: 20, color: AppColors.textMuted),
-          tooltip: 'Sign Out',
-          onPressed: () {
-            Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
-          },
+          icon: Icon(Icons.logout_rounded, size: 20, color: t.textSecondary),
+          tooltip: 'Sign out',
+          onPressed: () => confirmAndSignOut(context),
         ),
       ],
-      floatingBottom: StickyActionBar(
-        summaryText: _isShiftActive
-            ? 'Active shift at ${_assignedStore?.storeName ?? "Store"}'
-            : 'Tap button to clock in on duty',
-        primaryLabel: _isShiftActive ? 'End Shift For Today' : 'Start Shift & Check In',
-        primaryIcon: _isShiftActive ? Icons.stop_circle_rounded : Icons.play_circle_fill_rounded,
-        onPrimaryPressed: _toggleShift,
-      ),
-      body: _isLoading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
+      floatingBottom: hasShift
+          ? StickyActionBar(
+              summaryText: _isShiftActive
+                  ? 'Active since ${_shiftStartTime != null ? DateFormat("HH:mm").format(_shiftStartTime!) : "now"} at ${_assignedStore!.storeName}'
+                  : 'Ready at ${_assignedStore!.storeName}',
+              primaryLabel: _isShiftActive ? 'End shift' : 'Start shift',
+              primaryIcon: _isShiftActive ? Icons.stop_rounded : Icons.play_arrow_rounded,
+              onPrimaryPressed: _toggleShift,
             )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Shift Telemetry Hero Card
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          StatusBadge(
-                            label: _isShiftActive ? 'ON DUTY (ACTIVE)' : 'READY TO CLOCK IN',
-                            variant: _isShiftActive ? StatusVariant.success : StatusVariant.warning,
-                            showDot: true,
-                          ),
-                          if (_shiftStartTime != null)
-                            Text(
-                              'Clocked in at ${DateFormat("hh:mm a").format(_shiftStartTime!)}',
-                              style: AppText.caption.copyWith(fontWeight: FontWeight.w600),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Text(
-                        _isShiftActive ? 'Shift in Progress' : 'Good Morning, Ready for Work?',
-                        style: AppText.titleLarge,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        _isShiftActive
-                            ? 'Sampling actively at ${_assignedStore?.storeName ?? "Store"}.'
-                            : 'Tap the action button below to log your on-duty timestamp.',
-                        style: AppText.bodySmall,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 2. Today's Assigned Store Card
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SectionHeader(
-                        icon: Icons.storefront_rounded,
-                        iconColor: AppColors.primary,
-                        microLabel: 'ASSIGNED VENUE',
-                        title: _assignedStore?.storeName ?? 'Store Location',
-                        trailing: TextButton.icon(
-                          onPressed: () => _openMap(_assignedStore?.storeName ?? 'Lulu Hypermarket - Al Barsha'),
-                          icon: const Icon(Icons.directions_rounded, size: 14, color: AppColors.accent),
-                          label: Text(
-                            'Maps',
-                            style: AppText.caption.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.accent,
-                            ),
-                          ),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          : null,
+      body: _isLoading
+          ? const AppSkeletonList(count: 3)
+          : _loadError != null
+              ? EmptyState.error(message: _loadError!, onRetry: _loadPromoterShift)
+              : !hasShift
+                  ? EmptyState(
+                      icon: Icons.event_busy_outlined,
+                      title: 'No shift assigned today',
+                      description:
+                          'If you expect to work today, contact your regional supervisor to confirm your roster.',
+                      actionLabel: 'Refresh',
+                      onAction: _loadPromoterShift,
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Shift status card
+                        AppCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  StatusBadge(
+                                    label: _isShiftActive ? 'On duty' : 'Not started',
+                                    variant: _isShiftActive
+                                        ? StatusVariant.success
+                                        : StatusVariant.warning,
+                                    showDot: true,
+                                  ),
+                                  if (_shiftStartTime != null && _isShiftActive)
+                                    Text(
+                                      'Started ${DateFormat("HH:mm").format(_shiftStartTime!)}',
+                                      style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                _isShiftActive ? 'Shift in progress' : greeting,
+                                style: AppText.display.copyWith(color: t.textPrimary),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _isShiftActive
+                                    ? 'Working at ${_assignedStore!.storeName}.'
+                                    : 'Check your store and shift times below before starting.',
+                                style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                              ),
+                            ],
                           ),
                         ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        '${_assignedStore?.retailer ?? "Retailer"} • ${_assignedStore?.emirate ?? "Dubai"} Region',
-                        style: AppText.caption,
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppCard.flat(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: Row(
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Store & schedule card
+                        AppCard(
+                          padding: EdgeInsets.zero,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 8, 12),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            _assignedStore!.storeName,
+                                            style: AppText.title.copyWith(color: t.textPrimary),
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${_assignedStore!.retailer} · ${_assignedStore!.emirate}',
+                                            style: AppText.caption.copyWith(color: t.textMuted),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    AppButton.text(
+                                      label: 'Maps',
+                                      icon: Icons.directions_outlined,
+                                      autoWidth: true,
+                                      height: 36,
+                                      onPressed: () => _openMap(_assignedStore!.storeName),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Divider(height: 1, color: t.borderSubtle),
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Shift', style: AppText.caption.copyWith(color: t.textMuted)),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            formatShiftRange(_myShift!.startTime, _myShift!.endTime),
+                                            style: AppText.mono.copyWith(
+                                              fontSize: 13.5,
+                                              color: t.textPrimary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    Container(width: 1, height: 32, color: t.borderSubtle),
+                                    const SizedBox(width: 14),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text('Break', style: AppText.caption.copyWith(color: t.textMuted)),
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            _myShift!.breakTimings?.isNotEmpty == true
+                                                ? _myShift!.breakTimings!
+                                                : 'Unscheduled',
+                                            style: AppText.mono.copyWith(
+                                              fontSize: 12.5,
+                                              color: t.warning,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+
+                        // Daily checklist (grouped hairline rows)
+                        SectionHeader(title: 'Daily checklist', bottomGap: 8),
+                        AppCard.grouped(
                           children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Shift Timings', style: AppText.caption),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _myShift != null
-                                        ? '${_myShift!.startTime.substring(0, 5)} – ${_myShift!.endTime.substring(0, 5)}'
-                                        : '02:00 PM – 10:00 PM',
-                                    style: AppText.bodyBold,
+                            for (int i = 0; i < _checklistLabels.length; i++)
+                              InkWell(
+                                onTap: () => setState(() => _checklist[i] = !_checklist[i]),
+                                child: Container(
+                                  constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+                                  padding: const EdgeInsetsDirectional.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
                                   ),
-                                ],
-                              ),
-                            ),
-                            Container(width: 1, height: 28, color: AppColors.borderSubtle),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text('Scheduled Break', style: AppText.caption),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _myShift?.breakTimings ?? '05:00 PM – 05:45 PM',
-                                    style: AppText.bodyBold.copyWith(color: AppColors.warning),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _checklist[i]
+                                            ? Icons.check_box_rounded
+                                            : Icons.check_box_outline_blank_rounded,
+                                        size: 20,
+                                        color: _checklist[i] ? t.success : t.textMuted,
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: Text(
+                                          _checklistLabels[i],
+                                          style: AppText.body.copyWith(
+                                            color: _checklist[i] ? t.textMuted : t.textPrimary,
+                                            decoration:
+                                                _checklist[i] ? TextDecoration.lineThrough : null,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
-                            ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
+                        const SizedBox(height: AppSpacing.md),
 
-                // 3. Daily Field Checklist
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.checklist_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'FIELD ROUTINE',
-                        title: 'Daily Checklist',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _buildChecklistItem(0, 'Wear branded uniform & visible store badge'),
-                      _buildChecklistItem(1, 'Display stand sanitization & sample stock check'),
-                      _buildChecklistItem(2, 'Record daily customer tasting / interaction counter'),
-                      _buildChecklistItem(3, 'Final stock count & supervisor sign-off'),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 4. Supervisor Hotline Card
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.supervisor_account_rounded,
-                        iconColor: AppColors.purple,
-                        microLabel: 'FIELD SUPERVISOR',
-                        title: 'On-Duty Support',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      Row(
-                        children: [
-                          InitialsAvatar(
-                            name: _assignedStore?.supervisorName.isNotEmpty == true
-                                ? _assignedStore!.supervisorName
-                                : 'Babar Lead',
-                            size: 38,
-                          ),
-                          const SizedBox(width: AppSpacing.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _assignedStore?.supervisorName.isNotEmpty == true
-                                      ? _assignedStore!.supervisorName
-                                      : 'Babar (Lead)',
-                                  style: AppText.bodyBold,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                        // Supervisor support card
+                        SectionHeader(title: 'Supervisor', bottomGap: 8),
+                        AppCard(
+                          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 6, 10),
+                          child: Row(
+                            children: [
+                              InitialsAvatar(
+                                name: _assignedStore!.supervisorName,
+                                size: 36,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      _assignedStore!.supervisorName,
+                                      style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    if (_assignedStore!.supervisorPhone.isNotEmpty)
+                                      Text(
+                                        _assignedStore!.supervisorPhone,
+                                        style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
+                                      ),
+                                  ],
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  _assignedStore?.supervisorPhone.isNotEmpty == true
-                                      ? _assignedStore!.supervisorPhone
-                                      : '+971 50 123 4567',
-                                  style: AppText.caption,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
+                              ),
+                              IconButton(
+                                icon: Icon(Icons.phone_outlined, size: 20, color: t.textSecondary),
+                                tooltip: 'Call supervisor',
+                                onPressed: () => _makeCall(_assignedStore!.supervisorPhone),
+                              ),
+                              IconButton(
+                                icon: Icon(Icons.chat_bubble_outline_rounded, size: 20, color: t.success),
+                                tooltip: 'WhatsApp supervisor',
+                                onPressed: () => _openWhatsApp(_assignedStore!.supervisorPhone),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                          IconButton(
-                            icon: const IconBox(
-                              icon: Icons.phone_rounded,
-                              color: AppColors.accent,
-                              isCompact: true,
-                            ),
-                            onPressed: () => _makeCall(_assignedStore?.supervisorPhone ?? '+971501234567'),
-                          ),
-                          IconButton(
-                            icon: const IconBox(
-                              icon: Icons.chat_bubble_rounded,
-                              color: AppColors.success,
-                              isCompact: true,
-                            ),
-                            onPressed: () => _openWhatsApp(_assignedStore?.supervisorPhone ?? '+971501234567'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-              ],
-            ),
-    );
-  }
-
-  Widget _buildChecklistItem(int index, String title) {
-    final checked = _checklist[index];
-    return InkWell(
-      onTap: () => setState(() => _checklist[index] = !_checklist[index]),
-      borderRadius: BorderRadius.circular(AppRadius.inner),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Icon(
-              checked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
-              color: checked ? AppColors.success : AppColors.borderStrong,
-              size: 20,
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Text(
-                title,
-                style: AppText.body.copyWith(
-                  color: checked ? AppColors.textSecondary : AppColors.textPrimary,
-                  decoration: checked ? TextDecoration.lineThrough : null,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+                        ),
+                      ],
+                    ),
     );
   }
 }

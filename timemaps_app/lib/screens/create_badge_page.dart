@@ -21,9 +21,27 @@ class CreateBadgePage extends StatefulWidget {
 }
 
 class _CreateBadgePageState extends State<CreateBadgePage> {
-  final _formKey = GlobalKey<FormState>();
+  static const List<String> _emirates = [
+    'Dubai',
+    'Abu Dhabi',
+    'Sharjah',
+    'Ajman',
+    'Al Ain',
+    'Ras Al Khaimah',
+    'Fujairah',
+  ];
+
+  static const List<String> _statusOptions = [
+    'Documents ready for collection',
+    'Submitted',
+    'Pending with HR',
+    'Pending with security',
+    'Approved',
+    'Rejected',
+  ];
+
   final _promoterNameController = TextEditingController();
-  final _submittedByController = TextEditingController(text: 'Operations Lead');
+  late final TextEditingController _submittedByController;
   final _badgeNumberController = TextEditingController();
   final _notesController = TextEditingController();
 
@@ -37,29 +55,17 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
   String _selectedStatus = 'Documents ready for collection';
   bool _isLoading = true;
   bool _isSaving = false;
-
-  final List<String> _emirates = [
-    'Dubai',
-    'Abu Dhabi',
-    'Sharjah',
-    'Ajman',
-    'Al Ain',
-    'Ras Al Khaimah',
-    'Fujairah',
-  ];
-
-  final List<String> _statusOptions = [
-    'Documents ready for collection',
-    'Submitted',
-    'Pending with HR',
-    'Pending with security',
-    'Approved',
-    'Rejected',
-  ];
+  String? _loadError;
+  String? _promoterError;
+  String? _projectError;
+  String? _storeError;
 
   @override
   void initState() {
     super.initState();
+    _submittedByController = TextEditingController(
+      text: ApiService.currentUser?.name ?? '',
+    );
     if (widget.preselectedPromoterName != null) {
       _promoterNameController.text = widget.preselectedPromoterName!;
     }
@@ -76,79 +82,63 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
   }
 
   Future<void> _loadFormData() async {
-    setState(() => _isLoading = true);
-    final projects = await ApiService.getProjects();
-    final stores = await ApiService.getStores();
-    final promoters = await ApiService.getPromoters();
-
-    if (mounted) {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getStores(),
+        ApiService.getPromoters(),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _projects = projects;
-        _stores = stores;
-        _promoters = promoters;
+        _projects = results[0] as List<ProjectModel>;
+        _stores = results[1] as List<StoreModel>;
+        _promoters = results[2] as List<PromoterModel>;
 
         if (widget.preselectedProjectId != null) {
-          _selectedProject = _projects.firstWhere(
-            (p) => p.id == widget.preselectedProjectId,
-            orElse: () => _projects.first,
-          );
-        } else if (_projects.isNotEmpty) {
-          _selectedProject = _projects.first;
+          _selectedProject =
+              _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
         }
+        _selectedProject ??= _projects.isNotEmpty ? _projects.first : null;
 
         if (widget.preselectedStoreId != null) {
-          _selectedStore = _stores.firstWhere(
-            (s) => s.id == widget.preselectedStoreId,
-            orElse: () => _stores.first,
-          );
-          _selectedEmirate = _selectedStore?.emirate ?? 'Dubai';
-        } else if (_stores.isNotEmpty) {
-          _selectedStore = _stores.first;
-          _selectedEmirate = _selectedStore?.emirate ?? 'Dubai';
+          _selectedStore = _stores.where((s) => s.id == widget.preselectedStoreId).firstOrNull;
         }
-
+        _selectedStore ??= _stores.isNotEmpty ? _stores.first : null;
+        if (_selectedStore != null) _selectedEmirate = _selectedStore!.emirate;
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load form options. Check connection and retry.';
       });
     }
   }
 
   Future<void> _handleSave() async {
     final promoterName = _promoterNameController.text.trim();
-    if (promoterName.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Please enter Promoter Name',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
-      return;
-    }
+    final promErr = promoterName.isEmpty ? 'Select or type a promoter name.' : null;
+    final projErr = _selectedProject == null ? 'Select a campaign.' : null;
+    final storeErr = _selectedStore == null ? 'Select a store.' : null;
 
-    if (_selectedProject == null || _selectedStore == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Please select Campaign Project and Store',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
+    if (promErr != null || projErr != null || storeErr != null) {
+      setState(() {
+        _promoterError = promErr;
+        _projectError = projErr;
+        _storeError = storeErr;
+      });
       return;
     }
 
     setState(() => _isSaving = true);
-
-    final matchedPromoter = _promoters.where(
-      (p) => p.name.trim().toLowerCase() == promoterName.toLowerCase(),
-    ).firstOrNull;
+    final matchedPromoter = _promoters
+        .where((p) => p.name.trim().toLowerCase() == promoterName.toLowerCase())
+        .firstOrNull;
 
     final badge = await ApiService.createBadge(
       promoterName: promoterName,
@@ -157,8 +147,12 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
       storeId: _selectedStore!.id,
       emirate: _selectedEmirate,
       status: _selectedStatus,
-      submittedBy: _submittedByController.text.trim().isEmpty ? 'Operations' : _submittedByController.text.trim(),
-      badgeNumber: _badgeNumberController.text.trim().isEmpty ? null : _badgeNumberController.text.trim(),
+      submittedBy: _submittedByController.text.trim().isEmpty
+          ? (ApiService.currentUser?.name ?? 'Operations')
+          : _submittedByController.text.trim(),
+      badgeNumber: _badgeNumberController.text.trim().isEmpty
+          ? null
+          : _badgeNumberController.text.trim(),
       notes: _notesController.text.trim().isEmpty ? null : _notesController.text.trim(),
     );
 
@@ -167,37 +161,14 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
 
     if (badge != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Badge application for "$promoterName" submitted! 🪪',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+        SnackBar(content: Text('Badge application submitted for $promoterName.')),
       );
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Failed to save badge application. Try again.',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not submit badge application. Try again.'),
         ),
       );
     }
@@ -207,250 +178,173 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
   Widget build(BuildContext context) {
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'Store Badge Application',
-      subtitle: 'Permit submission & security clearance',
-      actions: const [
-        Padding(
-          padding: EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: 'Permit',
-            variant: StatusVariant.neutral,
-            showDot: false,
-          ),
-        ),
-      ],
+      leading: const BackButton(),
+      title: 'Store badge application',
+      subtitle: 'Submit security clearance and gate pass details',
       floatingBottom: StickyActionBar(
-        primaryLabel: _isSaving ? 'Submitting...' : 'Submit Badge Application',
-        primaryIcon: Icons.badge_rounded,
+        primaryLabel: _isSaving ? 'Submitting...' : 'Submit application',
+        primaryIcon: Icons.badge_outlined,
         primaryLoading: _isSaving,
-        onPrimaryPressed: _isSaving ? null : _handleSave,
+        onPrimaryPressed: _isSaving || _isLoading ? null : _handleSave,
       ),
       body: _isLoading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Info banner
-                  AppCard.flat(
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Row(
-                      children: [
-                        const IconBox(
-                          icon: Icons.badge_outlined,
-                          color: AppColors.purple,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Store Security Permit Application', style: AppText.bodyBold),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Submit store permit application for hypermarkets. Track status through HR and Security clearance.',
-                                style: AppText.caption,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-
-                  // Card 1: Promoter & Campaign
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionHeader(
-                          icon: Icons.person_pin_circle_rounded,
-                          iconColor: AppColors.primary,
-                          microLabel: 'PROMOTER & CAMPAIGN',
-                          title: 'Staff Identity & Activation',
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SearchableSelectField<String>(
-                          label: 'Promoter Full Name *',
-                          value: _promoterNameController.text.isEmpty ? null : _promoterNameController.text,
-                          hintText: 'Select or type promoter name',
-                          allowCustomValue: true,
-                          prefixIcon: const Icon(Icons.person_outline_rounded, size: 20, color: AppColors.primary),
-                          options: _promoters
-                              .map((p) => SearchableOption<String>(
-                                    value: p.name,
-                                    label: p.name,
-                                    subtitle: '${p.phone} • ${p.nationality ?? "Staff"}',
-                                  ))
-                              .toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _promoterNameController.text = val);
-                            }
-                          },
-                          onCustomValueSubmitted: (val) {
-                            setState(() => _promoterNameController.text = val);
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SearchableSelectField<ProjectModel>(
-                          label: 'Campaign / Project *',
-                          value: _selectedProject,
-                          options: _projects
-                              .map((p) => SearchableOption<ProjectModel>(
-                                    value: p,
-                                    label: p.name,
-                                    subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct Client',
-                                  ))
-                              .toList(),
-                          prefixIcon: const Icon(Icons.campaign_outlined, size: 20),
-                          onChanged: (p) => setState(() => _selectedProject = p),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-
-                  // Card 2: Store & Emirate
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionHeader(
-                          icon: Icons.storefront_rounded,
-                          iconColor: AppColors.accent,
-                          microLabel: 'STORE LOCATION',
-                          title: 'Branch & Location',
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SearchableSelectField<StoreModel>(
-                          label: 'Store Branch *',
-                          value: _selectedStore,
-                          options: _stores
-                              .map((s) => SearchableOption<StoreModel>(
-                                    value: s,
-                                    label: s.storeName,
-                                    subtitle: '${s.retailer} • ${s.emirate}',
-                                  ))
-                              .toList(),
-                          prefixIcon: const Icon(Icons.storefront_outlined, size: 20),
-                          onChanged: (store) {
-                            setState(() {
-                              _selectedStore = store;
-                              if (store != null) {
-                                _selectedEmirate = store.emirate;
+          ? const AppSkeletonList(count: 3)
+          : _loadError != null
+              ? EmptyState.error(message: _loadError!, onRetry: _loadFormData)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Staff and campaign', bottomGap: 12),
+                          SearchableSelectField<String>(
+                            label: 'Promoter full name',
+                            value: _promoterNameController.text.isEmpty
+                                ? null
+                                : _promoterNameController.text,
+                            hintText: 'Select or type promoter name',
+                            errorText: _promoterError,
+                            allowCustomValue: true,
+                            options: _promoters
+                                .map((p) => SearchableOption<String>(
+                                      value: p.name,
+                                      label: p.name,
+                                      subtitle: '${p.phone} · ${p.nationality ?? "Staff"}',
+                                    ))
+                                .toList(),
+                            onChanged: (val) {
+                              if (val != null) {
+                                setState(() {
+                                  _promoterNameController.text = val;
+                                  _promoterError = null;
+                                });
                               }
-                            });
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SearchableSelectField<String>(
-                          label: 'Emirate *',
-                          value: _selectedEmirate,
-                          prefixIcon: const Icon(Icons.location_on_outlined, size: 20, color: AppColors.accent),
-                          options: _emirates
-                              .map((em) => SearchableOption<String>(value: em, label: em))
-                              .toList(),
-                          onChanged: (em) {
-                            if (em != null) {
-                              setState(() => _selectedEmirate = em);
-                            }
-                          },
-                        ),
-                      ],
+                            },
+                            onCustomValueSubmitted: (val) => setState(() {
+                              _promoterNameController.text = val;
+                              _promoterError = null;
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<ProjectModel>(
+                            label: 'Campaign',
+                            value: _selectedProject,
+                            errorText: _projectError,
+                            options: _projects
+                                .map((p) => SearchableOption<ProjectModel>(
+                                      value: p,
+                                      label: p.name,
+                                      subtitle: p.clientName.isNotEmpty
+                                          ? p.clientName
+                                          : 'Direct client',
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() {
+                              _selectedProject = p;
+                              _projectError = null;
+                            }),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-
-                  // Card 3: Badge Status Lifecycle
-                  AppCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const SectionHeader(
-                          icon: Icons.verified_outlined,
-                          iconColor: AppColors.success,
-                          microLabel: 'PERMIT LIFECYCLE',
-                          title: 'Clearance Status & Pass No.',
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        SearchableSelectField<String>(
-                          label: 'Initial Clearance Status *',
-                          value: _selectedStatus,
-                          prefixIcon: const Icon(Icons.check_circle_outline_rounded, size: 20, color: AppColors.success),
-                          options: _statusOptions
-                              .map((st) => SearchableOption<String>(value: st, label: st))
-                              .toList(),
-                          onChanged: (st) {
-                            if (st != null) {
-                              setState(() => _selectedStatus = st);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            if (constraints.maxWidth < 340) {
-                              return Column(
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Store location', bottomGap: 12),
+                          SearchableSelectField<StoreModel>(
+                            label: 'Store branch',
+                            value: _selectedStore,
+                            errorText: _storeError,
+                            options: _stores
+                                .map((s) => SearchableOption<StoreModel>(
+                                      value: s,
+                                      label: s.storeName,
+                                      subtitle: '${s.retailer} · ${s.emirate}',
+                                    ))
+                                .toList(),
+                            onChanged: (store) => setState(() {
+                              _selectedStore = store;
+                              _storeError = null;
+                              if (store != null) _selectedEmirate = store.emirate;
+                            }),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<String>(
+                            label: 'Emirate',
+                            value: _selectedEmirate,
+                            options: _emirates
+                                .map((em) => SearchableOption<String>(value: em, label: em))
+                                .toList(),
+                            onChanged: (em) {
+                              if (em != null) setState(() => _selectedEmirate = em);
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Clearance details', bottomGap: 12),
+                          SearchableSelectField<String>(
+                            label: 'Initial stage',
+                            value: _selectedStatus,
+                            options: _statusOptions
+                                .map((st) => SearchableOption<String>(
+                                      value: st,
+                                      label: StatusBadge.formatStatusLabel(st),
+                                    ))
+                                .toList(),
+                            onChanged: (st) {
+                              if (st != null) setState(() => _selectedStatus = st);
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final submitted = AppTextField(
+                                controller: _submittedByController,
+                                label: 'Submitted by',
+                                hint: 'Operator name',
+                              );
+                              final passNo = AppTextField(
+                                controller: _badgeNumberController,
+                                label: 'Pass number (optional)',
+                                hint: 'LULU-DXB-9842',
+                                isMono: true,
+                              );
+                              if (constraints.maxWidth < 360) {
+                                return Column(
+                                  children: [submitted, const SizedBox(height: 12), passNo],
+                                );
+                              }
+                              return Row(
                                 children: [
-                                  AppTextField(
-                                    controller: _submittedByController,
-                                    label: 'Submitted By',
-                                    hint: 'Operations Lead Name',
-                                  ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  AppTextField(
-                                    controller: _badgeNumberController,
-                                    label: 'Badge / Pass Number (Optional)',
-                                    hint: 'e.g. LULU-DXB-9842',
-                                  ),
+                                  Expanded(child: submitted),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: passNo),
                                 ],
                               );
-                            }
-                            return Row(
-                              children: [
-                                Expanded(
-                                  child: AppTextField(
-                                    controller: _submittedByController,
-                                    label: 'Submitted By',
-                                    hint: 'Operations Lead Name',
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm + 2),
-                                Expanded(
-                                  child: AppTextField(
-                                    controller: _badgeNumberController,
-                                    label: 'Badge Number (Optional)',
-                                    hint: 'e.g. LULU-DXB-9842',
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        AppTextField(
-                          controller: _notesController,
-                          label: 'Notes / Security Instructions',
-                          hint: 'e.g. Health card renewal submitted; awaiting CID clearance',
-                          maxLines: 2,
-                        ),
-                      ],
+                            },
+                          ),
+                          const SizedBox(height: 14),
+                          AppTextField(
+                            controller: _notesController,
+                            label: 'Security notes (optional)',
+                            hint: 'e.g. Health card renewal submitted',
+                            maxLines: 2,
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.sectionGap),
-                ],
-              ),
-            ),
+                  ],
+                ),
     );
   }
 }

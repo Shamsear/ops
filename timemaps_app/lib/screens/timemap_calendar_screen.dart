@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
 
 class TimeMapCalendarScreen extends StatefulWidget {
@@ -18,20 +19,30 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   @override
   bool get wantKeepAlive => true;
 
+  static const List<String> _emirates = [
+    'All',
+    'Dubai',
+    'Abu Dhabi',
+    'Sharjah',
+    'Ajman',
+    'Al Ain',
+    'Ras Al Khaimah',
+    'Fujairah',
+  ];
+
   late TabController _tabController;
   bool _isLoading = true;
-  List<dynamic> _schedules = [];
+  String? _loadError;
+  List<LiveStoreHub> _schedules = [];
 
-  // Dynamic Master Matrix Data
   List<StoreModel> _matrixStores = [];
   List<dynamic> _matrixShifts = [];
   List<String> _matrixDates = [];
   final Map<String, List<dynamic>> _shiftLookup = {};
+  int _totalStoresCount = 0;
 
   String _selectedEmirate = 'All';
   String _selectedChain = 'All';
-
-  final List<String> _emirates = ['All', 'Dubai', 'Abu Dhabi', 'Sharjah', 'Ajman', 'Al Ain', 'Ras Al Khaimah', 'Fujairah'];
   List<String> _chains = ['All'];
   Map<String, int> _matrixCampaignCounts = {};
 
@@ -39,6 +50,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadAllData();
   }
 
@@ -49,63 +63,91 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   }
 
   Future<void> _loadAllData() async {
-    setState(() => _isLoading = true);
-    await Future.wait([
-      _loadTimelineData(),
-      _loadMatrixData(),
-    ]);
-    if (mounted) {
-      setState(() => _isLoading = false);
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      await Future.wait([
+        _loadTimelineData(),
+        _loadMatrixData(),
+      ]);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = 'Unable to load schedule data. Check your connection and retry.';
+        });
+      }
     }
   }
 
   Future<void> _loadTimelineData() async {
-    try {
-      final res = await ApiService.getLiveDashboard();
-      _schedules = (res['live_stores'] as List<LiveStoreHub>?) ?? [];
-    } catch (e) {
-      debugPrint('Error loading timeline: $e');
-    }
+    final res = await ApiService.getLiveDashboard();
+    _schedules = (res['live_stores'] as List<LiveStoreHub>?) ?? [];
   }
 
   Future<void> _loadMatrixData() async {
-    try {
-      final chainsFuture = ApiService.getDistinctChains();
-      final matrixFuture = ApiService.getMatrix(
+    final results = await Future.wait([
+      ApiService.getDistinctChains(),
+      ApiService.getMatrix(
         emirate: _selectedEmirate == 'All' ? null : _selectedEmirate,
         chain: _selectedChain == 'All' ? null : _selectedChain,
-      );
+      ),
+      if (_totalStoresCount == 0) ApiService.getStores(),
+    ]);
 
-      final results = await Future.wait([chainsFuture, matrixFuture]);
-      final distinctChains = results[0] as List<String>;
-      final data = results[1] as Map<String, dynamic>;
+    final distinctChains = (results[0] as List<String>).toList()..sort();
+    final data = results[1] as Map<String, dynamic>;
+    if (results.length > 2) {
+      _totalStoresCount = (results[2] as List<StoreModel>).length;
+    }
 
-      final rawStores = (data['stores'] as List<dynamic>?) ?? [];
-      final rawShifts = (data['shifts'] as List<dynamic>?) ?? [];
-      final counts = (data['campaign_counts'] as Map<dynamic, dynamic>?) ?? {};
+    final rawStores = (data['stores'] as List<dynamic>?) ?? [];
+    final rawShifts = (data['shifts'] as List<dynamic>?) ?? [];
+    final counts = (data['campaign_counts'] as Map<dynamic, dynamic>?) ?? {};
 
-      _chains = ['All', ...distinctChains];
-      _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), v as int));
-      _matrixStores = rawStores.map((s) => StoreModel.fromJson(s as Map<String, dynamic>)).toList();
-      _matrixShifts = rawShifts;
+    _chains = ['All', ...distinctChains.where((c) => c != 'All')];
+    _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), v as int));
+    _matrixStores = rawStores
+        .map((s) => StoreModel.fromJson(s as Map<String, dynamic>))
+        .toList();
+    _matrixShifts = rawShifts;
 
-      // Extract unique sorted dates
-      final dateSet = <String>{};
-      _shiftLookup.clear();
+    final dateSet = <String>{};
+    _shiftLookup.clear();
 
-      for (final s in _matrixShifts) {
-        final shiftDateRaw = s['shift_date'];
-        if (shiftDateRaw == null) continue;
-        final dStr = DateTime.parse(shiftDateRaw.toString()).toIso8601String().split('T')[0];
-        dateSet.add(dStr);
+    for (final s in _matrixShifts) {
+      final raw = s['shift_date'];
+      if (raw == null) continue;
+      final parsed = DateTime.tryParse(raw.toString());
+      if (parsed == null) continue;
+      final dStr = parsed.toIso8601String().split('T')[0];
+      dateSet.add(dStr);
+      final key = '${s['store_id']}_$dStr';
+      _shiftLookup.putIfAbsent(key, () => []).add(s);
+    }
+    _matrixDates = dateSet.toList()..sort();
+  }
 
-        final key = '${s['store_id']}_$dStr';
-        _shiftLookup.putIfAbsent(key, () => []).add(s);
+  Future<void> _reloadMatrixOnly() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      await _loadMatrixData();
+      if (mounted) setState(() => _isLoading = false);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = 'Unable to filter matrix data. Please retry.';
+        });
       }
-
-      _matrixDates = dateSet.toList()..sort();
-    } catch (e) {
-      debugPrint('Error loading matrix: $e');
     }
   }
 
@@ -114,22 +156,17 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     try {
       if (await canLaunchUrl(url)) {
         await launchUrl(url, mode: LaunchMode.externalApplication);
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Downloading Excel: ${ApiService.excelExportUrl}'),
-              backgroundColor: AppColors.primary,
-            ),
-          );
-        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No app available to open the export link.')),
+        );
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Export error: $e'),
-            backgroundColor: AppColors.danger,
+            backgroundColor: context.tokens.danger,
+            content: const Text('Failed to start export. Please try again.'),
           ),
         );
       }
@@ -139,397 +176,454 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final t = context.tokens;
 
     return AppScreenScaffold(
-      title: 'Schedule & Matrix Calendar',
-      subtitle: 'National Timeline & Shift Matrix',
-      leading: widget.isEmbedded ? null : const BackButton(color: AppColors.textPrimary),
-      bottomClearance: widget.isEmbedded,
+      title: 'Schedule',
+      subtitle: 'Timeline, shift matrix, and export',
+      leading: widget.isEmbedded ? null : const BackButton(),
+      bottomClearance: false,
       onRefresh: _loadAllData,
       actions: [
-        const OperatorHeaderButton(),
-        const SizedBox(width: 4),
         IconButton(
-          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textPrimary),
-          tooltip: 'Refresh Matrix Data',
-          onPressed: _loadAllData,
+          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          tooltip: 'Create or dispatch',
+          onPressed: () async {
+            final changed = await showQuickCreateSheet(context);
+            if (changed == true && mounted) _loadAllData();
+          },
         ),
+        const OperatorHeaderButton(),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Segmented Tab Selector
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(AppRadius.inner),
-            ),
-            padding: const EdgeInsets.all(4),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
             child: TabBar(
               controller: _tabController,
-              isScrollable: false,
-              padding: EdgeInsets.zero,
-              labelPadding: EdgeInsets.zero,
-              indicator: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.inner - 2),
-                boxShadow: AppShadows.card,
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.transparent,
-              labelColor: AppColors.textPrimary,
-              unselectedLabelColor: AppColors.textMuted,
-              labelStyle: AppText.bodyBold.copyWith(fontSize: 12.5),
-              unselectedLabelStyle: AppText.body.copyWith(fontSize: 12.5),
               tabs: const [
                 Tab(text: 'Timeline'),
-                Tab(text: 'Matrix Grid'),
-                Tab(text: 'Excel Export'),
+                Tab(text: 'Matrix'),
+                Tab(text: 'Export'),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Tab Content
-          if (_isLoading)
-            const AppSkeletonList(count: 4)
-          else
-            AnimatedBuilder(
-              animation: _tabController,
-              builder: (context, _) {
-                switch (_tabController.index) {
-                  case 0:
-                    return _buildTimelineView();
-                  case 1:
-                    return _buildMatrixView();
-                  case 2:
-                  default:
-                    return _buildExcelExportView();
-                }
-              },
+        ),
+        if (_isLoading)
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
+        else if (_loadError != null)
+          SliverToBoxAdapter(
+            child: EmptyState.error(
+              message: _loadError!,
+              onRetry: _loadAllData,
             ),
-        ],
-      ),
+          )
+        else if (_tabController.index == 0)
+          ..._buildTimelineSlivers(t)
+        else if (_tabController.index == 1)
+          SliverToBoxAdapter(child: _buildMatrixView(t))
+        else
+          SliverToBoxAdapter(child: _buildExcelExportView(t)),
+      ],
     );
   }
 
-  Widget _buildTimelineView() {
+  List<Widget> _buildTimelineSlivers(AppTokens t) {
     if (_schedules.isEmpty) {
-      return const EmptyState(
-        icon: Icons.calendar_month_outlined,
-        title: 'No shifts scheduled',
-        description: 'No store shifts are scheduled for today.',
-      );
+      return const [
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.calendar_month_outlined,
+            title: 'No shifts scheduled today',
+            description: 'Use the + button to batch-schedule shifts for a store.',
+          ),
+        ),
+      ];
     }
 
     final activeCampaigns = <String>{};
     for (final s in _schedules) {
-      for (final p in (s as LiveStoreHub).projects) {
+      for (final p in s.projects) {
         activeCampaigns.add(p.projectName);
       }
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          icon: Icons.view_timeline_rounded,
-          iconColor: AppColors.primary,
-          microLabel: 'ROSTER QUEUE',
-          title: 'Store Timeline',
-          trailing: StatusBadge(
-            label: '${activeCampaigns.length} Cmp • ${_schedules.length} Stores',
-            variant: StatusVariant.info,
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: SectionHeader(
+            title: 'Today\'s roster',
+            subtitle: '${activeCampaigns.length} active campaigns across ${_schedules.length} stores',
+            bottomGap: 4,
           ),
         ),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _schedules.length,
-          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.itemGap),
-          itemBuilder: (ctx, idx) {
-            final store = _schedules[idx] as LiveStoreHub;
-
-            return AppCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+      ),
+      SliverList.separated(
+        itemCount: _schedules.length,
+        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+        itemBuilder: (ctx, idx) {
+          final store = _schedules[idx];
+          return AppCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
+                  child: Row(
                     children: [
-                      InitialsAvatar(name: store.retailer, size: 36),
-                      const SizedBox(width: AppSpacing.md),
+                      InitialsAvatar(name: store.retailer, size: 34),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
                               store.storeName,
-                              style: AppText.bodyBold,
+                              style: AppText.title.copyWith(color: t.textPrimary),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              '${store.retailer} • ${store.emirate}',
-                              style: AppText.caption,
+                              '${store.retailer} · ${store.emirate}',
+                              style: AppText.caption.copyWith(color: t.textMuted),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      StatusBadge(
-                        label: store.emirate,
-                        variant: StatusVariant.neutral,
-                      ),
                     ],
                   ),
-                  const SizedBox(height: AppSpacing.md),
-                  ...store.projects.map((proj) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: AppCard.flat(
-                        padding: const EdgeInsets.all(10),
-                        child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 3,
-                                height: 12,
-                                decoration: BoxDecoration(
-                                  color: AppColors.accent,
-                                  borderRadius: BorderRadius.circular(2),
+                ),
+                for (final proj in store.projects) ...[
+                  Divider(height: 1, color: t.borderSubtle),
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 10),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                proj.projectName,
+                                style: AppText.label.copyWith(color: t.accent),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            Text(
+                              '${proj.promoters.length} staff',
+                              style: AppText.caption.copyWith(
+                                color: t.textMuted,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        for (final p in proj.promoters)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    p.promoterName,
+                                    style: AppText.bodySmall.copyWith(
+                                      color: t.textPrimary,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  proj.projectName.toUpperCase(),
-                                  style: AppText.micro.copyWith(color: AppColors.accent),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: t.surfaceSubtle,
+                                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                                  ),
+                                  child: Text(
+                                    formatShiftRange(p.startTime, p.endTime),
+                                    style: AppText.mono.copyWith(
+                                      fontSize: 11.5,
+                                      color: t.textSecondary,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                              StatusBadge(
-                                label: '${proj.promoters.length} Staff',
-                                variant: StatusVariant.neutral,
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 6),
-                          ...proj.promoters.map((p) {
-                            return Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 3),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.person_outline_rounded, size: 14, color: AppColors.textMuted),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      p.promoterName,
-                                      style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w600),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.surfaceMuted,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      '${p.startTime.substring(0, 5)} – ${p.endTime.substring(0, 5)}',
-                                      style: AppText.caption.copyWith(
-                                        fontFamily: 'monospace',
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 10.5,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ],
-                      ),
+                      ],
                     ),
-                  );
-                }),
+                  ),
                 ],
-              ),
-            );
-          },
-        ),
-      ],
-    );
+              ],
+            ),
+          );
+        },
+      ),
+    ];
   }
 
-  Widget _buildMatrixView() {
+  Widget _buildMatrixView(AppTokens t) {
+    const double storeColWidth = 152.0;
+    const double dateColWidth = 64.0;
+    const double headerHeight = 48.0;
+    const double rowHeight = 44.0;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Filter Controls: Dynamic Database Dropdowns
-        AppCard.compact(
-          child: Row(
-            children: [
-              Expanded(
-                child: SearchableSelectField<String>.compact(
-                  label: 'Chain',
-                  value: _selectedChain,
-                  prefixIcon: const Icon(Icons.storefront_outlined, size: 16, color: AppColors.accent),
-                  options: _chains.map((c) => SearchableOption<String>(value: c, label: c)).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedChain = val);
-                      _loadMatrixData();
-                    }
-                  },
-                ),
+        // Flat filter bar
+        Row(
+          children: [
+            Expanded(
+              child: SearchableSelectField<String>.compact(
+                label: 'Chain',
+                value: _selectedChain,
+                prefixIcon: Icon(Icons.storefront_outlined, size: 16, color: t.textMuted),
+                options: _chains.map((c) => SearchableOption<String>(value: c, label: c)).toList(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => _selectedChain = val);
+                    _reloadMatrixOnly();
+                  }
+                },
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: SearchableSelectField<String>.compact(
-                  label: 'Emirate',
-                  value: _selectedEmirate,
-                  prefixIcon: const Icon(Icons.location_on_outlined, size: 16, color: AppColors.accent),
-                  options: _emirates.map((e) => SearchableOption<String>(value: e, label: e)).toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedEmirate = val);
-                      _loadMatrixData();
-                    }
-                  },
-                ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: SearchableSelectField<String>.compact(
+                label: 'Emirate',
+                value: _selectedEmirate,
+                prefixIcon: Icon(Icons.location_on_outlined, size: 16, color: t.textMuted),
+                options: _emirates.map((e) => SearchableOption<String>(value: e, label: e)).toList(),
+                onChanged: (val) {
+                  if (val != null) {
+                    setState(() => _selectedEmirate = val);
+                    _reloadMatrixOnly();
+                  }
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
 
-        // Matrix Grid Card
-        AppCard(
-          padding: EdgeInsets.zero,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
-              headingRowColor: WidgetStateProperty.all(AppColors.surfaceMuted),
-              columnSpacing: 18,
-              horizontalMargin: 16,
-              columns: [
-                const DataColumn(
-                  label: Text('STORE VENUE', style: AppText.micro),
-                ),
-                ..._matrixDates.map(
-                  (d) {
-                    final cmpCount = _matrixCampaignCounts[d] ?? 0;
-                    return DataColumn(
-                      label: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            d.length >= 5 ? d.substring(5) : d,
-                            style: AppText.micro.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 2),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                            decoration: BoxDecoration(
-                              color: cmpCount > 0 ? AppColors.accentSoft : AppColors.surfaceMuted,
-                              borderRadius: BorderRadius.circular(AppRadius.pill),
+        if (_matrixStores.isEmpty || _matrixDates.isEmpty)
+          const EmptyState(
+            icon: Icons.grid_off_outlined,
+            title: 'No matrix data for filter',
+            description: 'Try clearing the chain or emirate filter.',
+          )
+        else
+          Container(
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: t.borderSubtle, width: 1.0),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Pinned Store Column (never scrolls out of view)
+                SizedBox(
+                  width: storeColWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Container(
+                        height: headerHeight,
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                        alignment: AlignmentDirectional.centerStart,
+                        decoration: BoxDecoration(
+                          color: t.surfaceSubtle,
+                          border: Border(bottom: BorderSide(color: t.borderSubtle)),
+                        ),
+                        child: Text(
+                          'Store',
+                          style: AppText.label.copyWith(color: t.textSecondary),
+                        ),
+                      ),
+                      for (int r = 0; r < _matrixStores.length; r++)
+                        Container(
+                          height: rowHeight,
+                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                          alignment: AlignmentDirectional.centerStart,
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: r < _matrixStores.length - 1
+                                  ? BorderSide(color: t.borderSubtle)
+                                  : BorderSide.none,
                             ),
-                            child: Text(
-                              cmpCount > 0 ? '$cmpCount Cmp' : '—',
-                              style: AppText.caption.copyWith(
-                                color: cmpCount > 0 ? AppColors.accent : AppColors.textMuted,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w700,
+                          ),
+                          child: Text(
+                            _matrixStores[r].storeName,
+                            style: AppText.bodySmall.copyWith(
+                              color: t.textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // Vertical hairline between pinned column and date scroll region
+                Container(
+                  width: 1,
+                  height: headerHeight + (_matrixStores.length * rowHeight),
+                  color: t.borderSubtle,
+                ),
+                // Horizontally scrollable date columns
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Date header row
+                        Container(
+                          height: headerHeight,
+                          decoration: BoxDecoration(
+                            color: t.surfaceSubtle,
+                            border: Border(bottom: BorderSide(color: t.borderSubtle)),
+                          ),
+                          child: Row(
+                            children: [
+                              for (final d in _matrixDates)
+                                SizedBox(
+                                  width: dateColWidth,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        d.length >= 10 ? d.substring(5) : d,
+                                        style: AppText.mono.copyWith(
+                                          fontSize: 11.5,
+                                          color: t.textPrimary,
+                                        ),
+                                      ),
+                                      if ((_matrixCampaignCounts[d] ?? 0) > 0)
+                                        Text(
+                                          '${_matrixCampaignCounts[d]}',
+                                          style: AppText.overline.copyWith(
+                                            fontSize: 11.0,
+                                            color: t.accent,
+                                            letterSpacing: 0,
+                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        // Store rows
+                        for (int r = 0; r < _matrixStores.length; r++)
+                          Container(
+                            height: rowHeight,
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: r < _matrixStores.length - 1
+                                    ? BorderSide(color: t.borderSubtle)
+                                    : BorderSide.none,
                               ),
                             ),
+                            child: Row(
+                              children: [
+                                for (final d in _matrixDates)
+                                  _buildMatrixCell(
+                                    _shiftLookup['${_matrixStores[r].id}_$d']?.length ?? 0,
+                                    dateColWidth,
+                                    t,
+                                  ),
+                              ],
+                            ),
                           ),
-                        ],
-                      ),
-                    );
-                  },
+                      ],
+                    ),
+                  ),
                 ),
               ],
-              rows: _matrixStores.map((store) {
-                return DataRow(
-                  cells: [
-                    DataCell(
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 160),
-                        child: Text(
-                          store.storeName,
-                          style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w700),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    ..._matrixDates.map((dateStr) {
-                      final key = '${store.id}_$dateStr';
-                      final shifts = _shiftLookup[key] ?? [];
-                      if (shifts.isEmpty) {
-                        return const DataCell(Text('—', style: AppText.caption));
-                      }
-                      return DataCell(
-                        StatusBadge(
-                          label: '${shifts.length} Shift',
-                          variant: StatusVariant.success,
-                        ),
-                      );
-                    }),
-                  ],
-                );
-              }).toList(),
             ),
           ),
-        ),
       ],
     );
   }
 
-  Widget _buildExcelExportView() {
+  Widget _buildMatrixCell(int shiftCount, double width, AppTokens t) {
+    return SizedBox(
+      width: width,
+      child: Center(
+        child: shiftCount == 0
+            ? Text('·', style: AppText.body.copyWith(color: t.textMuted))
+            : Container(
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 24),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: t.accentSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '$shiftCount',
+                  style: AppText.mono.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: t.accent,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildExcelExportView(AppTokens t) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const IconBox(
-                icon: Icons.table_chart_rounded,
-                color: AppColors.success,
-              ),
+              IconBox(icon: Icons.table_chart_outlined, color: t.success),
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Master Operations Roster (.xlsx)', style: AppText.title),
+                    Text(
+                      'Master roster export',
+                      style: AppText.title.copyWith(color: t.textPrimary),
+                    ),
                     const SizedBox(height: 2),
                     Text(
-                      '${_matrixStores.length} Stores • ${_matrixDates.length} Dates • Active Staff & Permits',
-                      style: AppText.caption,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      _totalStoresCount > 0
+                          ? 'Full UAE network ($_totalStoresCount stores) · raw schedule feed'
+                          : 'Exports all stores, shifts, and assignments',
+                      style: AppText.caption.copyWith(color: t.textMuted),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          const Text(
-            'Generates a comprehensive live schedule workbook formatted with store locations, chains, promoter shifts, assigned supervisors, and security permit clearance stages.',
-            style: AppText.bodySmall,
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Opens the live schedule feed directly in your browser. Chain and emirate filters from the Matrix tab do not limit this export.',
+            style: AppText.bodySmall.copyWith(color: t.textSecondary),
           ),
           const SizedBox(height: AppSpacing.lg),
           AppButton(
-            label: 'Download Excel Workbook',
+            label: 'Open master export',
             icon: Icons.file_download_outlined,
             onPressed: _exportExcel,
           ),

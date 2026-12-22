@@ -705,6 +705,7 @@ class ApiService {
     required int supervisorId,
     required String scheduledDate,
     required String itemsManifest,
+    String? deliveryNotes,
   }) async {
     try {
       final res = await http.post(
@@ -716,6 +717,8 @@ class ApiService {
           'assigned_supervisor_id': supervisorId,
           'scheduled_drop_date': scheduledDate,
           'items_manifest': itemsManifest,
+          if (deliveryNotes != null && deliveryNotes.trim().isNotEmpty)
+            'delivery_notes': deliveryNotes.trim(),
           'status': 'PENDING',
         }),
       );
@@ -786,6 +789,7 @@ class ApiService {
     required int supervisorId,
     required String scheduledDate,
     required String itemsToCollect,
+    String? collectionNotes,
   }) async {
     try {
       final res = await http.post(
@@ -797,6 +801,8 @@ class ApiService {
           'assigned_supervisor_id': supervisorId,
           'scheduled_collection_date': scheduledDate,
           'items_to_collect': itemsToCollect,
+          if (collectionNotes != null && collectionNotes.trim().isNotEmpty)
+            'collection_notes': collectionNotes.trim(),
           'status': 'PENDING',
         }),
       );

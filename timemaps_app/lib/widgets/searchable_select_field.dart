@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
-import 'app_card.dart';
 import 'empty_state.dart';
 
 class SearchableOption<T> {
@@ -21,6 +20,7 @@ class SearchableSelectField<T> extends StatelessWidget {
   final List<SearchableOption<T>> options;
   final ValueChanged<T?> onChanged;
   final String? hintText;
+  final String? errorText;
   final Widget? prefixIcon;
   final bool allowCustomValue;
   final ValueChanged<String>? onCustomValueSubmitted;
@@ -33,6 +33,7 @@ class SearchableSelectField<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.hintText,
+    this.errorText,
     this.prefixIcon,
     this.allowCustomValue = false,
     this.onCustomValueSubmitted,
@@ -46,6 +47,7 @@ class SearchableSelectField<T> extends StatelessWidget {
     required this.options,
     required this.onChanged,
     this.hintText,
+    this.errorText,
     this.prefixIcon,
     this.allowCustomValue = false,
     this.onCustomValueSubmitted,
@@ -72,10 +74,7 @@ class SearchableSelectField<T> extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
-      ),
+      useSafeArea: true,
       builder: (ctx) {
         return _SearchableOptionsSheet<T>(
           label: label,
@@ -94,47 +93,53 @@ class SearchableSelectField<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final hasError = errorText != null && errorText!.isNotEmpty;
+
     if (isCompact) {
-      return InkWell(
-        onTap: () => _showSelectionSheet(context),
-        borderRadius: BorderRadius.circular(AppRadius.inner),
-        child: Container(
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: _hasValue ? AppColors.surface : AppColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(AppRadius.inner),
-            border: Border.all(
-              color: _hasValue ? AppColors.borderStrong : AppColors.borderSubtle,
-              width: 1.0,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (prefixIcon != null) ...[
-                prefixIcon!,
-                const SizedBox(width: 6),
-              ],
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 160),
-                child: Text(
-                  _displayLabel,
-                  style: AppText.bodySmall.copyWith(
-                    fontWeight: _hasValue ? FontWeight.w700 : FontWeight.w500,
-                    color: _hasValue ? AppColors.textPrimary : AppColors.textMuted,
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _showSelectionSheet(context),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+            child: Center(
+              widthFactor: 1.0,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 38),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(
+                  color: t.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: _hasValue ? t.borderStrong : t.borderSubtle,
+                    width: 1.0,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (prefixIcon != null) ...[
+                      prefixIcon!,
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        _displayLabel,
+                        style: AppText.label.copyWith(
+                          color: _hasValue ? t.textPrimary : t.textMuted,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.keyboard_arrow_down_rounded, color: t.textMuted, size: 18),
+                  ],
                 ),
               ),
-              const SizedBox(width: 4),
-              const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: AppColors.textMuted,
-                size: 18,
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -146,48 +151,57 @@ class SearchableSelectField<T> extends StatelessWidget {
       children: [
         if (label.isNotEmpty) ...[
           Text(
-            label.toUpperCase(),
-            style: AppText.micro.copyWith(color: AppColors.textMuted),
+            label,
+            style: AppText.label.copyWith(color: t.textSecondary),
           ),
           const SizedBox(height: 6),
         ],
-        InkWell(
-          onTap: () => _showSelectionSheet(context),
-          borderRadius: BorderRadius.circular(AppRadius.input),
-          child: Container(
-            height: 48,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(AppRadius.input),
-              border: Border.all(color: AppColors.borderSubtle, width: 1.0),
-            ),
-            child: Row(
-              children: [
-                if (prefixIcon != null) ...[
-                  prefixIcon!,
-                  const SizedBox(width: AppSpacing.sm + 2),
-                ],
-                Expanded(
-                  child: Text(
-                    _displayLabel,
-                    style: AppText.body.copyWith(
-                      fontWeight: _hasValue ? FontWeight.w600 : FontWeight.w400,
-                      color: _hasValue ? AppColors.textPrimary : AppColors.textMuted,
+        Material(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: InkWell(
+            onTap: () => _showSelectionSheet(context),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                border: Border.all(
+                  color: hasError ? t.danger : t.borderSubtle,
+                  width: 1.0,
+                ),
+              ),
+              child: Row(
+                children: [
+                  if (prefixIcon != null) ...[
+                    prefixIcon!,
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(
+                      _displayLabel,
+                      style: AppText.body.copyWith(
+                        fontWeight: _hasValue ? FontWeight.w500 : FontWeight.w400,
+                        color: _hasValue ? t.textPrimary : t.textMuted,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
-                ),
-                const Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: AppColors.textMuted,
-                  size: 22,
-                ),
-              ],
+                  Icon(Icons.keyboard_arrow_down_rounded, color: t.textMuted, size: 20),
+                ],
+              ),
             ),
           ),
         ),
+        if (hasError) ...[
+          const SizedBox(height: 5),
+          Text(
+            errorText!,
+            style: AppText.caption.copyWith(color: t.danger),
+          ),
+        ],
       ],
     );
   }
@@ -239,6 +253,7 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final media = MediaQuery.of(context);
     final maxHeight = media.size.height * 0.85;
     final keyboardHeight = media.viewInsets.bottom;
@@ -253,7 +268,8 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
           }).toList();
 
     final hasExactMatch = q.isNotEmpty &&
-        widget.options.any((o) => o.label.toLowerCase() == q || o.value.toString().toLowerCase() == q);
+        widget.options.any((o) =>
+            o.label.toLowerCase() == q || o.value.toString().toLowerCase() == q);
     final showCustomOption = widget.allowCustomValue && q.isNotEmpty && !hasExactMatch;
 
     return Padding(
@@ -264,55 +280,52 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Drag handle
             Center(
               child: Container(
-                margin: const EdgeInsets.only(top: 10, bottom: 8),
+                margin: const EdgeInsets.only(top: 10, bottom: 6),
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.borderStrong,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  color: t.borderStrong,
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
                 ),
               ),
             ),
-
-            // Header Title
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH, vertical: 6),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 6),
               child: Row(
                 children: [
                   Expanded(
                     child: Text(
-                      'Select ${widget.label}',
-                      style: AppText.title,
+                      'Select ${widget.label.replaceAll('*', '').trim()}',
+                      style: AppText.titleLarge.copyWith(color: t.textPrimary),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 20, color: AppColors.textMuted),
+                    icon: Icon(Icons.close_rounded, size: 20, color: t.textMuted),
+                    tooltip: 'Close',
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
             ),
-
-            // Sticky Search Field
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH, vertical: 4),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 10),
               child: TextField(
                 controller: _searchController,
                 autofocus: true,
-                style: AppText.body,
+                style: AppText.body.copyWith(color: t.textPrimary),
                 decoration: InputDecoration(
                   hintText: widget.allowCustomValue
-                      ? 'Search or type new ${widget.label.toLowerCase()}...'
-                      : 'Search ${widget.label}...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textMuted),
+                      ? 'Search or type a new value...'
+                      : 'Search options...',
+                  prefixIcon: Icon(Icons.search_rounded, size: 18, color: t.textMuted),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 16),
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          tooltip: 'Clear search',
                           onPressed: () {
                             _searchController.clear();
                             setState(() => _query = '');
@@ -332,25 +345,17 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                 },
               ),
             ),
-            const SizedBox(height: 8),
-            const Divider(height: 1, color: AppColors.borderSubtle),
-
-            // Custom Value Tile (if typed text is not in preset options)
-            if (showCustomOption)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screenH, vertical: 6),
-                child: AppCard.flat(
-                  onTap: () => _handleCustomSelect(_query),
-                  color: AppColors.primarySoft,
-                  border: const BorderSide(color: AppColors.accent, width: 1.2),
+            Divider(height: 1, color: t.borderSubtle),
+            if (showCustomOption) ...[
+              InkWell(
+                onTap: () => _handleCustomSelect(_query),
+                child: Container(
+                  color: t.accentSoft,
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 12),
                   child: Row(
                     children: [
-                      const IconBox(
-                        icon: Icons.add_circle_outline_rounded,
-                        color: AppColors.accent,
-                        isCompact: true,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
+                      Icon(Icons.add_circle_outline_rounded, size: 18, color: t.accent),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -358,87 +363,78 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                           children: [
                             Text(
                               'Use "${_query.trim()}"',
-                              style: AppText.bodyBold.copyWith(color: AppColors.accent),
+                              style: AppText.bodyBold.copyWith(color: t.accent),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
                             Text(
-                              'Tap or press Enter to apply this new ${widget.label.toLowerCase()}',
-                              style: AppText.caption.copyWith(color: AppColors.accent),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              'Add this custom value',
+                              style: AppText.caption.copyWith(color: t.accent),
                             ),
                           ],
                         ),
                       ),
-                      const Icon(Icons.arrow_forward_rounded, size: 18, color: AppColors.accent),
                     ],
                   ),
                 ),
               ),
-
-            // Option List
+              Divider(height: 1, color: t.borderSubtle),
+            ],
             Flexible(
               child: (filtered.isEmpty && !showCustomOption)
                   ? const EmptyState(
                       icon: Icons.search_off_rounded,
                       title: 'No results found',
-                      description: 'Try adjusting your search query.',
+                      description: 'Try a different search term.',
                     )
                   : ListView.separated(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.screenH,
-                        vertical: 6,
-                      ),
                       shrinkWrap: true,
                       itemCount: filtered.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 6),
+                      separatorBuilder: (_, __) => Divider(height: 1, color: t.borderSubtle),
                       itemBuilder: (context, index) {
                         final opt = filtered[index];
                         final isSelected = opt.value == widget.currentValue;
-
-                        return AppCard.flat(
+                        return InkWell(
                           onTap: () => widget.onSelected(opt.value),
-                          color: isSelected ? AppColors.primarySoft : AppColors.surfaceMuted,
-                          border: isSelected
-                              ? const BorderSide(color: AppColors.accent, width: 1.2)
-                              : BorderSide.none,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      opt.label,
-                                      style: AppText.bodyBold.copyWith(
-                                        color: isSelected ? AppColors.accent : AppColors.textPrimary,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    if (opt.subtitle != null) ...[
-                                      const SizedBox(height: 2),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+                            color: isSelected ? t.accentSoft : Colors.transparent,
+                            padding: const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 10),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
                                       Text(
-                                        opt.subtitle!,
-                                        style: AppText.caption,
+                                        opt.label,
+                                        style: AppText.bodyBold.copyWith(
+                                          color: isSelected ? t.accent : t.textPrimary,
+                                        ),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                       ),
+                                      if (opt.subtitle != null && opt.subtitle!.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          opt.subtitle!,
+                                          style: AppText.caption.copyWith(
+                                            color: isSelected ? t.accent.withOpacity(0.9) : t.textMuted,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
-                              ),
-                              if (isSelected) ...[
-                                const SizedBox(width: AppSpacing.sm),
-                                const Icon(
-                                  Icons.check_circle_rounded,
-                                  color: AppColors.accent,
-                                  size: 20,
-                                ),
+                                if (isSelected) ...[
+                                  const SizedBox(width: 8),
+                                  Icon(Icons.check_rounded, color: t.accent, size: 20),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         );
                       },

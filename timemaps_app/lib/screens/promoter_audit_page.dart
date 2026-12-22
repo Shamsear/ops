@@ -35,16 +35,16 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
   StoreModel? _selectedStore;
   PromoterModel? _selectedPromoter;
 
-  int _grooming = 5;
-  int _pitch = 5;
-  int _engagement = 4;
-  int _punctuality = 5;
-  final _feedbackController = TextEditingController(
-    text: 'Active shopper engagement, pristine uniform and stand hygiene.',
-  );
+  // Honest unrated defaults: supervisor must explicitly score all 4 dimensions.
+  int _grooming = 0;
+  int _pitch = 0;
+  int _engagement = 0;
+  int _punctuality = 0;
+  final _feedbackController = TextEditingController();
 
   bool _isLoading = true;
   bool _isSaving = false;
+  String? _loadError;
 
   @override
   void initState() {
@@ -59,16 +59,21 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
   }
 
   Future<void> _loadFormData() async {
-    setState(() => _isLoading = true);
-    final projects = await ApiService.getProjects();
-    final stores = await ApiService.getStores();
-    final promoters = await ApiService.getPromoters();
-
-    if (mounted) {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final results = await Future.wait([
+        ApiService.getProjects(),
+        ApiService.getStores(),
+        ApiService.getPromoters(),
+      ]);
+      if (!mounted) return;
       setState(() {
-        _projects = projects;
-        _stores = stores;
-        _promoters = promoters;
+        _projects = results[0] as List<ProjectModel>;
+        _stores = results[1] as List<StoreModel>;
+        _promoters = results[2] as List<PromoterModel>;
 
         if (widget.projectId != null) {
           _selectedProject = _projects.where((p) => p.id == widget.projectId).firstOrNull;
@@ -89,35 +94,44 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
               .firstOrNull;
         }
         _selectedPromoter ??= _promoters.isNotEmpty ? _promoters.first : null;
-
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load audit options. Check connection and retry.';
       });
     }
   }
 
-  double get _overallScore => (_grooming + _pitch + _engagement + _punctuality) / 4.0;
+  int get _scoredCount =>
+      (_grooming > 0 ? 1 : 0) +
+      (_pitch > 0 ? 1 : 0) +
+      (_engagement > 0 ? 1 : 0) +
+      (_punctuality > 0 ? 1 : 0);
+
+  bool get _allScored => _scoredCount == 4;
+
+  double get _overallScore {
+    if (_scoredCount == 0) return 0;
+    return (_grooming + _pitch + _engagement + _punctuality) / _scoredCount;
+  }
 
   Future<void> _handleSubmit() async {
-    if (_selectedProject == null) {
-      _showWarning('Please select Campaign Project');
-      return;
-    }
-    if (_selectedStore == null) {
-      _showWarning('Please select Store Location');
-      return;
-    }
-    if (_selectedPromoter == null) {
-      _showWarning('Please select Promoter being audited');
+    if (!_allScored ||
+        _selectedProject == null ||
+        _selectedStore == null ||
+        _selectedPromoter == null) {
       return;
     }
 
     setState(() => _isSaving = true);
-
     final success = await ApiService.submitEvaluation(
       projectId: _selectedProject!.id,
       storeId: _selectedStore!.id,
       promoterId: _selectedPromoter!.id,
-      supervisorId: 1, // Default supervisor
+      supervisorId: ApiService.currentUser?.id ?? 1,
       grooming: _grooming,
       pitch: _pitch,
       engagement: _engagement,
@@ -131,220 +145,166 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.stars_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Audit for ${_selectedPromoter!.name} submitted! (${_overallScore.toStringAsFixed(1)} ⭐)',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          content: Text(
+            'Audit submitted for ${_selectedPromoter!.name} (${_overallScore.toStringAsFixed(1)} / 5.0).',
           ),
         ),
       );
       Navigator.pop(context, true);
     } else {
-      _showWarning('Failed to submit evaluation. Please try again.');
-    }
-  }
-
-  void _showWarning(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: AppColors.danger,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-        content: Row(
-          children: [
-            const Icon(Icons.error_outline_rounded, color: Colors.white, size: 20),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not submit audit. Try again.'),
         ),
-      ),
-    );
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+    final canSubmit = !_isSaving &&
+        !_isLoading &&
+        _allScored &&
+        _selectedPromoter != null &&
+        _selectedStore != null &&
+        _selectedProject != null;
+
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'Field Audit Scorecard',
-      subtitle: _selectedPromoter != null
-          ? 'Auditing: ${_selectedPromoter!.name}'
-          : 'Promoter quality & compliance review',
+      leading: const BackButton(),
+      title: 'Promoter audit',
+      subtitle: _selectedPromoter?.name ?? 'Score field performance',
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: '${_overallScore.toStringAsFixed(1)} ⭐',
-            variant: _overallScore >= 4.0 ? StatusVariant.success : StatusVariant.warning,
-            showDot: true,
+        if (_scoredCount > 0)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Center(
+              child: StatusBadge(
+                label: _overallScore.toStringAsFixed(1),
+                icon: Icons.star_rounded,
+                variant: _overallScore >= 4.0 ? StatusVariant.success : StatusVariant.warning,
+              ),
+            ),
           ),
-        ),
       ],
       floatingBottom: StickyActionBar(
-        summaryText: _selectedPromoter != null
-            ? '${_selectedPromoter!.name} • ${_overallScore.toStringAsFixed(1)} / 5.0 Rating'
-            : null,
-        primaryLabel: _isSaving ? 'Submitting...' : 'Submit Scorecard',
-        primaryIcon: Icons.rate_review_rounded,
+        summaryText: _allScored
+            ? '${_selectedPromoter?.name ?? "Promoter"} · ${_overallScore.toStringAsFixed(1)} / 5.0'
+            : 'Rate all 4 criteria ($_scoredCount/4)',
+        primaryLabel: _isSaving ? 'Submitting...' : 'Submit scorecard',
+        primaryIcon: Icons.check_rounded,
         primaryLoading: _isSaving,
-        onPrimaryPressed: _isSaving ? null : _handleSubmit,
+        onPrimaryPressed: canSubmit ? _handleSubmit : null,
       ),
       body: _isLoading
-          ? const Padding(
-              padding: EdgeInsets.symmetric(vertical: 60),
-              child: Center(child: CircularProgressIndicator()),
-            )
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Target Promoter & Store
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.person_pin_circle_rounded,
-                        iconColor: AppColors.primary,
-                        microLabel: 'AUDIT TARGET',
-                        title: 'Promoter & Location',
+          ? const AppSkeletonList(count: 3)
+          : _loadError != null
+              ? EmptyState.error(message: _loadError!, onRetry: _loadFormData)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Audit target', bottomGap: 12),
+                          SearchableSelectField<PromoterModel>(
+                            label: 'Promoter',
+                            value: _selectedPromoter,
+                            options: _promoters
+                                .map((p) => SearchableOption<PromoterModel>(
+                                      value: p,
+                                      label: p.name,
+                                      subtitle:
+                                          '${p.phone}${p.nationality != null ? " · ${p.nationality}" : ""}',
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() => _selectedPromoter = p),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<StoreModel>(
+                            label: 'Store',
+                            value: _selectedStore,
+                            options: _stores
+                                .map((s) => SearchableOption<StoreModel>(
+                                      value: s,
+                                      label: s.storeName,
+                                      subtitle: '${s.retailer} · ${s.emirate}',
+                                    ))
+                                .toList(),
+                            onChanged: (s) => setState(() => _selectedStore = s),
+                          ),
+                          const SizedBox(height: 14),
+                          SearchableSelectField<ProjectModel>(
+                            label: 'Campaign',
+                            value: _selectedProject,
+                            options: _projects
+                                .map((p) => SearchableOption<ProjectModel>(
+                                      value: p,
+                                      label: p.name,
+                                      subtitle: p.clientName.isNotEmpty
+                                          ? p.clientName
+                                          : 'Direct client',
+                                    ))
+                                .toList(),
+                            onChanged: (p) => setState(() => _selectedProject = p),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<PromoterModel>(
-                        label: 'Audited Promoter *',
-                        value: _selectedPromoter,
-                        options: _promoters
-                            .map((p) => SearchableOption<PromoterModel>(
-                                  value: p,
-                                  label: p.name,
-                                  subtitle: '${p.phone} • ${p.nationality ?? "Promoter"}',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
-                        onChanged: (p) => setState(() => _selectedPromoter = p),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SectionHeader(title: 'Scoring criteria', bottomGap: 12),
+                          _buildCriteriaRow(
+                            title: 'Uniform grooming and badge',
+                            description: 'Ironed uniform, visible badge, tidy footwear',
+                            score: _grooming,
+                            onChanged: (v) => setState(() => _grooming = v),
+                            t: t,
+                          ),
+                          Divider(height: 24, color: t.borderSubtle),
+                          _buildCriteriaRow(
+                            title: 'Product pitch and brand script',
+                            description: 'Accurate benefits, pricing, objection handling',
+                            score: _pitch,
+                            onChanged: (v) => setState(() => _pitch = v),
+                            t: t,
+                          ),
+                          Divider(height: 24, color: t.borderSubtle),
+                          _buildCriteriaRow(
+                            title: 'Shopper engagement',
+                            description: 'Active posture, greeting, sample handovers',
+                            score: _engagement,
+                            onChanged: (v) => setState(() => _engagement = v),
+                            t: t,
+                          ),
+                          Divider(height: 24, color: t.borderSubtle),
+                          _buildCriteriaRow(
+                            title: 'Punctuality and stand hygiene',
+                            description: 'On-time arrival, clean tray, neat POSM',
+                            score: _punctuality,
+                            onChanged: (v) => setState(() => _punctuality = v),
+                            t: t,
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<StoreModel>(
-                        label: 'Store Location *',
-                        value: _selectedStore,
-                        options: _stores
-                            .map((s) => SearchableOption<StoreModel>(
-                                  value: s,
-                                  label: s.storeName,
-                                  subtitle: '${s.retailer} • ${s.emirate}',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.storefront_outlined, size: 20),
-                        onChanged: (s) => setState(() => _selectedStore = s),
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      SearchableSelectField<ProjectModel>(
-                        label: 'Campaign Roadshow *',
-                        value: _selectedProject,
-                        options: _projects
-                            .map((p) => SearchableOption<ProjectModel>(
-                                  value: p,
-                                  label: p.name,
-                                  subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct Client',
-                                ))
-                            .toList(),
-                        prefixIcon: const Icon(Icons.campaign_outlined, size: 20),
-                        onChanged: (p) => setState(() => _selectedProject = p),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 2. Performance Dimensions
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.star_rounded,
-                        iconColor: AppColors.warning,
-                        microLabel: 'SCORING CRITERIA',
-                        title: 'Performance Dimensions',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      _buildCriteriaRow(
-                        title: 'Uniform Grooming & Hygiene',
-                        description: 'Ironed uniform, brand cap, badge visible, tidy footwear',
-                        score: _grooming,
-                        onChanged: (val) => setState(() => _grooming = val),
-                      ),
-                      const Divider(height: 24),
-                      _buildCriteriaRow(
-                        title: 'Product Pitch & Brand Script',
-                        description: 'Accurate USP benefits, pricing, objection handling',
-                        score: _pitch,
-                        onChanged: (val) => setState(() => _pitch = val),
-                      ),
-                      const Divider(height: 24),
-                      _buildCriteriaRow(
-                        title: 'Shopper Engagement & Proactivity',
-                        description: 'Active posture, welcoming smile, sample handovers',
-                        score: _engagement,
-                        onChanged: (val) => setState(() => _engagement = val),
-                      ),
-                      const Divider(height: 24),
-                      _buildCriteriaRow(
-                        title: 'Punctuality & Stand Cleanliness',
-                        description: 'On-time arrival, sampling tray hygiene, neat POSM',
-                        score: _punctuality,
-                        onChanged: (val) => setState(() => _punctuality = val),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sectionGap),
-
-                // 3. Supervisor Feedback
-                AppCard(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SectionHeader(
-                        icon: Icons.edit_note_rounded,
-                        iconColor: AppColors.accent,
-                        microLabel: 'COACHING FEEDBACK',
-                        title: 'Supervisor Observations',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                      AppTextField(
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    AppCard(
+                      child: AppTextField(
                         controller: _feedbackController,
-                        label: 'Coaching Notes & Recommendations',
-                        hint: 'e.g. Active engagement, neat uniform. Encourage louder greeting during peak footfall.',
-                        maxLines: 4,
+                        label: 'Coaching notes (optional)',
+                        hint: 'Record strengths and one concrete follow-up action.',
+                        maxLines: 3,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: AppSpacing.sectionGap),
-              ],
-            ),
     );
   }
 
@@ -353,73 +313,81 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
     required String description,
     required int score,
     required ValueChanged<int> onChanged,
+    required AppTokens t,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
               child: Text(
                 title,
-                style: AppText.bodyBold,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                style: AppText.bodyBold.copyWith(color: t.textPrimary),
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
-            StatusBadge(
-              label: '$score / 5 ⭐',
-              variant: score >= 4 ? StatusVariant.success : StatusVariant.warning,
-              showDot: true,
+            const SizedBox(width: 8),
+            Text(
+              score == 0 ? 'Unrated' : '$score / 5',
+              style: AppText.mono.copyWith(
+                fontSize: 11.5,
+                color: score == 0
+                    ? t.textMuted
+                    : (score >= 4 ? t.success : t.warning),
+              ),
             ),
           ],
         ),
         const SizedBox(height: 2),
-        Text(description, style: AppText.caption),
-        const SizedBox(height: AppSpacing.sm + 2),
+        Text(description, style: AppText.caption.copyWith(color: t.textMuted)),
+        const SizedBox(height: 8),
         Row(
           children: List.generate(5, (index) {
-            final starVal = index + 1;
-            final isFilled = starVal <= score;
+            final val = index + 1;
+            final isFilled = score > 0 && val <= score;
             return Expanded(
               child: Padding(
-                padding: EdgeInsets.only(
-                  left: index == 0 ? 0 : 3,
-                  right: index == 4 ? 0 : 3,
+                padding: EdgeInsetsDirectional.only(
+                  start: index == 0 ? 0 : 3,
+                  end: index == 4 ? 0 : 3,
                 ),
-                child: InkWell(
-                  onTap: () => onChanged(starVal),
-                  borderRadius: BorderRadius.circular(AppRadius.inner),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    decoration: BoxDecoration(
-                      color: isFilled ? AppColors.warningSoft : AppColors.surfaceMuted,
-                      borderRadius: BorderRadius.circular(AppRadius.inner),
-                      border: Border.all(
-                        color: isFilled ? AppColors.warning.withOpacity(0.3) : AppColors.borderSubtle,
-                        width: 1.0,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.star_rounded,
-                          size: 15,
-                          color: isFilled ? AppColors.warning : AppColors.textMuted,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          '$starVal',
-                          style: AppText.caption.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: isFilled ? AppColors.warning : AppColors.textMuted,
+                child: Semantics(
+                  button: true,
+                  selected: score == val,
+                  label: '$title $val of 5',
+                  child: Material(
+                    color: isFilled ? t.warningSoft : t.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: InkWell(
+                      onTap: () => onChanged(val),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          border: Border.all(
+                            color: isFilled ? t.statusBorder(t.warning) : t.borderSubtle,
                           ),
                         ),
-                      ],
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: isFilled ? t.warning : t.textMuted,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              '$val',
+                              style: AppText.mono.copyWith(
+                                fontSize: 12,
+                                color: isFilled ? t.warning : t.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),

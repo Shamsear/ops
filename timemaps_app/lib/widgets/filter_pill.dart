@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 
+/// Crisp Swiss filter chip with 34dp visual body inside a 48dp minimum touch target.
 class FilterPill extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -17,59 +19,60 @@ class FilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.surface,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.borderSubtle,
-            width: 1.0,
-          ),
-          boxShadow: isSelected
-              ? [
-                  BoxShadow(
-                    color: AppColors.primary.withOpacity(0.18),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+    final t = context.tokens;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: count != null ? '$label ($count)' : label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch, minWidth: AppSpacing.minTouch),
+            child: Center(
+              widthFactor: 1.0,
+              child: AnimatedContainer(
+                duration: appMotionDuration(context, 160),
+                curve: Curves.easeOutCubic,
+                constraints: const BoxConstraints(minHeight: 34),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isSelected ? t.inkPrimary : t.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: isSelected ? t.inkPrimary : t.borderSubtle,
+                    width: 1.0,
                   ),
-                ]
-              : null,
-        ),
-        alignment: Alignment.center,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: AppText.micro.copyWith(
-                color: isSelected ? Colors.white : AppColors.textPrimary,
-                letterSpacing: 0.2,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: AppText.label.copyWith(
+                        color: isSelected ? t.onInkPrimary : t.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    if (count != null) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        '$count',
+                        style: AppText.mono.copyWith(
+                          fontSize: 11.0,
+                          color: isSelected ? t.onInkPrimary.withOpacity(0.8) : t.textMuted,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
-            if (count != null) ...[
-              const SizedBox(width: 5),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: isSelected ? Colors.white.withOpacity(0.25) : AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                child: Text(
-                  '$count',
-                  style: AppText.micro.copyWith(
-                    fontSize: 9.5,
-                    color: isSelected ? Colors.white : AppColors.textSecondary,
-                  ),
-                ),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
     );

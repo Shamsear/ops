@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
 
+/// Flat Swiss bottom action bar with 1px top hairline and safe-area padding.
 class StickyActionBar extends StatelessWidget {
   final String? summaryText;
   final String primaryLabel;
@@ -27,15 +28,15 @@ class StickyActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        border: Border(top: BorderSide(color: AppColors.borderSubtle, width: 1.0)),
-        boxShadow: AppShadows.raised,
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border(top: BorderSide(color: t.borderSubtle, width: 1.0)),
       ),
-      padding: EdgeInsets.fromLTRB(
+      padding: EdgeInsetsDirectional.fromSTEB(
         AppSpacing.screenH,
         AppSpacing.md,
         AppSpacing.screenH,
@@ -48,7 +49,7 @@ class StickyActionBar extends StatelessWidget {
           if (summaryText != null) ...[
             Text(
               summaryText!,
-              style: AppText.caption,
+              style: AppText.caption.copyWith(color: t.textMuted),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
@@ -66,7 +67,7 @@ class StickyActionBar extends StatelessWidget {
                     icon: secondaryIcon,
                   ),
                 ),
-                const SizedBox(width: AppSpacing.itemGap),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   flex: 3,
                   child: AppButton(

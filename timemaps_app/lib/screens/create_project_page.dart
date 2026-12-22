@@ -15,17 +15,20 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
   final _nameController = TextEditingController();
   String _selectedClient = '';
   List<String> _clients = [
-    'Sadia',
-    'L\'Oreal',
-    'Nestle',
-    'Mondelez',
-    'Unilever',
-    'P&G',
     'IFFCO',
+    'L\'Oreal',
+    'Mondelez',
+    'Nestle',
+    'P&G',
+    'Sadia',
+    'Unilever',
   ];
   DateTime _startDate = DateTime.now();
   DateTime _endDate = DateTime.now().add(const Duration(days: 30));
   bool _isSaving = false;
+  String? _nameError;
+  String? _clientError;
+  String? _dateError;
 
   @override
   void initState() {
@@ -37,8 +40,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
     final list = await ApiService.getDistinctClients();
     if (mounted && list.isNotEmpty) {
       setState(() {
-        final set = {..._clients, ...list};
-        _clients = set.toList()..sort();
+        _clients = {..._clients, ...list}.toList()..sort();
       });
     }
   }
@@ -52,23 +54,22 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
   Future<void> _handleSave() async {
     final name = _nameController.text.trim();
     final client = _selectedClient.trim();
-    if (name.isEmpty || client.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Please enter Campaign Name and select Client Brand',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
+    final nameErr = name.isEmpty ? 'Enter a campaign name.' : null;
+    final clientErr = client.isEmpty ? 'Select or type a client brand.' : null;
+    final dateErr = _endDate.isBefore(DateTime(_startDate.year, _startDate.month, _startDate.day))
+        ? 'End date must be on or after the start date.'
+        : null;
+
+    if (nameErr != null || clientErr != null || dateErr != null) {
+      setState(() {
+        _nameError = nameErr;
+        _clientError = clientErr;
+        _dateError = dateErr;
+      });
       return;
     }
 
     setState(() => _isSaving = true);
-
     final project = await ApiService.createProject(
       name: name,
       clientName: client,
@@ -81,37 +82,14 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
 
     if (project != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Campaign "${project.name}" launched successfully! 🚀',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
+        SnackBar(content: Text('Campaign "${project.name}" created.')),
       );
       Navigator.pop(context, true);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Failed to create campaign. Please try again.',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not create campaign. Try again.'),
         ),
       );
     }
@@ -121,117 +99,98 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
   Widget build(BuildContext context) {
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: 'New Campaign Project',
-      subtitle: 'In-store activation roadshow',
-      actions: const [
-        Padding(
-          padding: EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: 'Campaign',
-            variant: StatusVariant.neutral,
-            showDot: false,
-          ),
-        ),
-      ],
+      leading: const BackButton(),
+      title: 'New campaign',
+      subtitle: 'In-store activation or brand roadshow',
       floatingBottom: StickyActionBar(
-        primaryLabel: _isSaving ? 'Deploying...' : 'Deploy Campaign Project',
+        primaryLabel: _isSaving ? 'Creating...' : 'Create campaign',
         primaryIcon: Icons.add_rounded,
         primaryLoading: _isSaving,
         onPrimaryPressed: _isSaving ? null : _handleSave,
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SectionHeader(
-                  icon: Icons.campaign_outlined,
-                  iconColor: AppColors.primary,
-                  microLabel: 'CAMPAIGN DETAILS',
-                  title: 'Roadshow Specifications',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppTextField(
-                  controller: _nameController,
-                  label: 'Campaign Project Name *',
-                  hint: 'e.g. Sadia In-Store Sampling Q4',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                SearchableSelectField<String>(
-                  label: 'Client / Brand *',
-                  value: _selectedClient.isEmpty ? null : _selectedClient,
-                  hintText: 'Select or type brand / client name',
-                  allowCustomValue: true,
-                  prefixIcon: const Icon(Icons.business_rounded, size: 20, color: AppColors.accent),
-                  options: _clients
-                      .map((c) => SearchableOption<String>(value: c, label: c))
-                      .toList(),
-                  onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedClient = val);
-                    }
-                  },
-                  onCustomValueSubmitted: (val) {
-                    setState(() {
-                      _selectedClient = val;
-                      if (!_clients.contains(val)) {
-                        _clients.insert(0, val);
-                      }
-                    });
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth < 340) {
-                      return Column(
-                        children: [
-                          AppDateField(
-                            label: 'Start Date',
-                            value: _startDate,
-                            onChanged: (d) => setState(() => _startDate = d),
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          AppDateField(
-                            label: 'End Date',
-                            value: _endDate,
-                            onChanged: (d) => setState(() => _endDate = d),
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: AppDateField(
-                            label: 'Start Date',
-                            value: _startDate,
-                            onChanged: (d) => setState(() => _startDate = d),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: AppDateField(
-                            label: 'End Date',
-                            value: _endDate,
-                            onChanged: (d) => setState(() => _endDate = d),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+      body: AppCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SectionHeader(title: 'Campaign details', bottomGap: 12),
+            AppTextField(
+              controller: _nameController,
+              label: 'Campaign name',
+              hint: 'e.g. Sadia In-Store Sampling Q4',
+              errorText: _nameError,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
             ),
-          ),
-          const SizedBox(height: AppSpacing.sectionGap),
-        ],
+            const SizedBox(height: 14),
+            SearchableSelectField<String>(
+              label: 'Client / brand',
+              value: _selectedClient.isEmpty ? null : _selectedClient,
+              hintText: 'Select or type brand name',
+              errorText: _clientError,
+              allowCustomValue: true,
+              options: _clients
+                  .map((c) => SearchableOption<String>(value: c, label: c))
+                  .toList(),
+              onChanged: (val) {
+                if (val != null) {
+                  setState(() {
+                    _selectedClient = val;
+                    _clientError = null;
+                  });
+                }
+              },
+              onCustomValueSubmitted: (val) {
+                setState(() {
+                  _selectedClient = val;
+                  _clientError = null;
+                  if (!_clients.contains(val)) {
+                    _clients.add(val);
+                    _clients.sort();
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 14),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final startField = AppDateField(
+                  label: 'Start date',
+                  value: _startDate,
+                  onChanged: (d) => setState(() {
+                    _startDate = d;
+                    if (_endDate.isBefore(d)) _endDate = d;
+                    _dateError = null;
+                  }),
+                );
+                final endField = AppDateField(
+                  label: 'End date',
+                  value: _endDate,
+                  firstDate: _startDate,
+                  errorText: _dateError,
+                  onChanged: (d) => setState(() {
+                    _endDate = d;
+                    _dateError = null;
+                  }),
+                );
+
+                if (constraints.maxWidth < 360) {
+                  return Column(
+                    children: [startField, const SizedBox(height: 12), endField],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(child: startField),
+                    const SizedBox(width: 10),
+                    Expanded(child: endField),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }

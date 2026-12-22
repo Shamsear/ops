@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
+/// Standard flat Swiss scaffold supporting both `body` and lazy `slivers`,
+/// pull-to-refresh, optional FAB, RTL-safe gutters, and no FittedBox title shrinking.
 class AppScreenScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -9,8 +11,10 @@ class AppScreenScaffold extends StatelessWidget {
   final Widget? body;
   final List<Widget>? slivers;
   final Widget? floatingBottom;
+  final Widget? floatingActionButton;
   final bool bottomClearance;
   final Future<void> Function()? onRefresh;
+  final double? maxContentWidth;
 
   const AppScreenScaffold({
     super.key,
@@ -21,93 +25,106 @@ class AppScreenScaffold extends StatelessWidget {
     this.body,
     this.slivers,
     this.floatingBottom,
+    this.floatingActionButton,
     this.bottomClearance = false,
     this.onRefresh,
+    this.maxContentWidth = 1040,
   }) : assert(body != null || slivers != null, 'Either body or slivers must be provided');
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = (bottomClearance ? AppSpacing.navClearance : AppSpacing.lg) +
+    final t = context.tokens;
+    final width = MediaQuery.sizeOf(context).width;
+    final horizontalGutter = width >= 600 ? AppSpacing.screenHExpanded : AppSpacing.screenH;
+    final bottomPadding = (bottomClearance ? AppSpacing.navClearance : AppSpacing.xl) +
         MediaQuery.of(context).viewPadding.bottom;
 
-    Widget scrollView = CustomScrollView(
+    final Widget scrollContent = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
       slivers: [
-        if (slivers != null) ...slivers!,
+        if (slivers != null)
+          SliverPadding(
+            padding: EdgeInsetsDirectional.fromSTEB(
+              horizontalGutter,
+              AppSpacing.sm,
+              horizontalGutter,
+              bottomPadding,
+            ),
+            sliver: SliverMainAxisGroup(slivers: slivers!),
+          ),
         if (body != null)
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.screenH,
-              AppSpacing.md,
-              AppSpacing.screenH,
+            padding: EdgeInsetsDirectional.fromSTEB(
+              horizontalGutter,
+              AppSpacing.sm,
+              horizontalGutter,
               bottomPadding,
             ),
             sliver: SliverToBoxAdapter(child: body!),
-          )
-        else
-          SliverPadding(
-            padding: EdgeInsets.only(bottom: bottomPadding),
           ),
       ],
     );
 
+    Widget wrappedBody = scrollContent;
+    if (maxContentWidth != null && width > maxContentWidth!) {
+      wrappedBody = Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxContentWidth!),
+          child: scrollContent,
+        ),
+      );
+    }
+
     if (onRefresh != null) {
-      scrollView = RefreshIndicator(
-        color: AppColors.primary,
-        backgroundColor: AppColors.surface,
+      wrappedBody = RefreshIndicator(
+        color: t.accent,
+        backgroundColor: t.surface,
         onRefresh: onRefresh!,
-        child: scrollView,
+        child: wrappedBody,
       );
     }
 
     return Scaffold(
-      backgroundColor: AppColors.canvas,
+      backgroundColor: t.canvas,
       appBar: AppBar(
+        backgroundColor: t.canvas,
         leading: leading,
-        titleSpacing: leading != null ? 0 : AppSpacing.screenH,
+        titleSpacing: leading != null ? 0 : horizontalGutter,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: t.borderSubtle),
+        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                title,
-                style: AppText.titleLarge,
-                maxLines: 1,
-              ),
+            Text(
+              title,
+              style: AppText.titleLarge.copyWith(color: t.textPrimary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            if (subtitle != null) ...[
-              const SizedBox(height: 1),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  subtitle!,
-                  style: AppText.caption,
-                  maxLines: 1,
-                ),
+            if (subtitle != null)
+              Text(
+                subtitle!,
+                style: AppText.caption.copyWith(color: t.textMuted),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
           ],
         ),
         actions: actions != null
             ? [
-                Padding(
-                  padding: const EdgeInsets.only(right: AppSpacing.screenH),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: actions!,
-                  ),
-                ),
+                ...actions!,
+                const SizedBox(width: 4),
               ]
             : null,
       ),
       body: SafeArea(
         bottom: false,
-        child: scrollView,
+        child: wrappedBody,
       ),
+      floatingActionButton: floatingActionButton,
       bottomNavigationBar: floatingBottom,
     );
   }

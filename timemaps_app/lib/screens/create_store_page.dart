@@ -14,20 +14,7 @@ class CreateStorePage extends StatefulWidget {
 }
 
 class _CreateStorePageState extends State<CreateStorePage> {
-  final _storeNameController = TextEditingController();
-  final _customerCodeController = TextEditingController();
-  String _selectedRetailer = 'Lulu Hypermarket';
-  final _branchCodeController = TextEditingController();
-  final _cityController = TextEditingController(text: 'Dubai');
-  final _smnContactController = TextEditingController();
-  final _merchandiserLeadController = TextEditingController();
-  final _contactPersonController = TextEditingController();
-  final _contactPhoneController = TextEditingController();
-
-  String _selectedEmirate = 'Dubai';
-  bool _isSaving = false;
-
-  final List<String> _emirates = [
+  static const List<String> _emirates = [
     'Dubai',
     'Abu Dhabi',
     'Sharjah',
@@ -37,7 +24,21 @@ class _CreateStorePageState extends State<CreateStorePage> {
     'Fujairah',
   ];
 
-  List<String> _popularRetailers = [
+  final _storeNameController = TextEditingController();
+  final _customerCodeController = TextEditingController();
+  final _branchCodeController = TextEditingController();
+  final _cityController = TextEditingController();
+  final _smnContactController = TextEditingController();
+  final _merchandiserLeadController = TextEditingController();
+  final _contactPersonController = TextEditingController();
+  final _contactPhoneController = TextEditingController();
+
+  String _selectedRetailer = 'Lulu Hypermarket';
+  String _selectedEmirate = 'Dubai';
+  String? _nameError;
+  bool _isSaving = false;
+
+  List<String> _chains = [
     'Lulu Hypermarket',
     'Carrefour',
     'Union Coop',
@@ -53,34 +54,29 @@ class _CreateStorePageState extends State<CreateStorePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.storeToEdit != null) {
-      final s = widget.storeToEdit!;
+    final s = widget.storeToEdit;
+    if (s != null) {
       _storeNameController.text = s.storeName;
       _customerCodeController.text = s.customerCode ?? '';
-      _selectedRetailer = s.chain ?? s.retailer;
+      _selectedRetailer = (s.chain != null && s.chain!.isNotEmpty) ? s.chain! : s.retailer;
       _branchCodeController.text = s.branchCode ?? '';
       _cityController.text = s.city ?? '';
       _smnContactController.text = s.smnContact ?? '';
       _merchandiserLeadController.text = s.merchandiserLead ?? '';
       _contactPersonController.text = s.contactPerson ?? '';
       _contactPhoneController.text = s.contactPhone ?? '';
-      if (_emirates.contains(s.emirate)) {
-        _selectedEmirate = s.emirate;
-      }
+      if (_emirates.contains(s.emirate)) _selectedEmirate = s.emirate;
     }
     _loadChains();
   }
 
   Future<void> _loadChains() async {
     final list = await ApiService.getDistinctChains();
-    if (mounted) {
-      setState(() {
-        _popularRetailers = list;
-        if (!_popularRetailers.contains(_selectedRetailer)) {
-          _popularRetailers.insert(0, _selectedRetailer);
-        }
-      });
-    }
+    if (!mounted || list.isEmpty) return;
+    setState(() {
+      final merged = {..._chains, ...list, _selectedRetailer}.toList()..sort();
+      _chains = merged;
+    });
   }
 
   @override
@@ -96,57 +92,53 @@ class _CreateStorePageState extends State<CreateStorePage> {
     super.dispose();
   }
 
+  String? _nullIfEmpty(String s) => s.trim().isEmpty ? null : s.trim();
+
   Future<void> _handleSave() async {
     final name = _storeNameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Please enter Store Branch Name',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
-        ),
-      );
+      setState(() => _nameError = 'Enter a store branch name.');
       return;
     }
 
-    setState(() => _isSaving = true);
+    setState(() {
+      _isSaving = true;
+      _nameError = null;
+    });
 
-    StoreModel? store;
     final retailerVal = _selectedRetailer.trim().isEmpty ? 'Retailer' : _selectedRetailer.trim();
+    final StoreModel? store;
+
     if (widget.storeToEdit != null) {
       store = await ApiService.updateStore(
         storeId: widget.storeToEdit!.id,
         storeName: name,
         retailer: retailerVal,
         emirate: _selectedEmirate,
-        customerCode: _customerCodeController.text.trim().isEmpty ? null : _customerCodeController.text.trim(),
+        customerCode: _nullIfEmpty(_customerCodeController.text),
         chain: retailerVal,
-        city: _cityController.text.trim().isEmpty ? null : _cityController.text.trim(),
-        smnContact: _smnContactController.text.trim().isEmpty ? null : _smnContactController.text.trim(),
-        merchandiserLead: _merchandiserLeadController.text.trim().isEmpty ? null : _merchandiserLeadController.text.trim(),
-        branchCode: _branchCodeController.text.trim().isEmpty ? null : _branchCodeController.text.trim(),
+        city: _nullIfEmpty(_cityController.text),
+        smnContact: _nullIfEmpty(_smnContactController.text),
+        merchandiserLead: _nullIfEmpty(_merchandiserLeadController.text),
+        branchCode: _nullIfEmpty(_branchCodeController.text),
         locationAddress: _cityController.text.trim(),
-        contactPerson: _contactPersonController.text.trim().isEmpty ? null : _contactPersonController.text.trim(),
-        contactPhone: _contactPhoneController.text.trim().isEmpty ? null : _contactPhoneController.text.trim(),
+        contactPerson: _nullIfEmpty(_contactPersonController.text),
+        contactPhone: _nullIfEmpty(_contactPhoneController.text),
       );
     } else {
       store = await ApiService.createStore(
         storeName: name,
         retailer: retailerVal,
         emirate: _selectedEmirate,
-        customerCode: _customerCodeController.text.trim().isEmpty ? null : _customerCodeController.text.trim(),
+        customerCode: _nullIfEmpty(_customerCodeController.text),
         chain: retailerVal,
-        city: _cityController.text.trim().isEmpty ? null : _cityController.text.trim(),
-        smnContact: _smnContactController.text.trim().isEmpty ? null : _smnContactController.text.trim(),
-        merchandiserLead: _merchandiserLeadController.text.trim().isEmpty ? null : _merchandiserLeadController.text.trim(),
-        branchCode: _branchCodeController.text.trim().isEmpty ? null : _branchCodeController.text.trim(),
+        city: _nullIfEmpty(_cityController.text),
+        smnContact: _nullIfEmpty(_smnContactController.text),
+        merchandiserLead: _nullIfEmpty(_merchandiserLeadController.text),
+        branchCode: _nullIfEmpty(_branchCodeController.text),
         locationAddress: _cityController.text.trim(),
-        contactPerson: _contactPersonController.text.trim().isEmpty ? null : _contactPersonController.text.trim(),
-        contactPhone: _contactPhoneController.text.trim().isEmpty ? null : _contactPhoneController.text.trim(),
+        contactPerson: _nullIfEmpty(_contactPersonController.text),
+        contactPhone: _nullIfEmpty(_contactPhoneController.text),
       );
     }
 
@@ -156,24 +148,10 @@ class _CreateStorePageState extends State<CreateStorePage> {
     if (store != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.success,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Row(
-            children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  widget.storeToEdit != null
-                      ? 'Store "${store.storeName}" updated successfully!'
-                      : 'Store "${store.storeName}" onboarded to directory! 🏪',
-                  style: AppText.bodyBold.copyWith(color: Colors.white),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          content: Text(
+            widget.storeToEdit != null
+                ? 'Store "${store.storeName}" updated.'
+                : 'Store "${store.storeName}" added to directory.',
           ),
         ),
       );
@@ -181,16 +159,28 @@ class _CreateStorePageState extends State<CreateStorePage> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.danger,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.inner)),
-          content: Text(
-            'Failed to save store. Please check required fields.',
-            style: AppText.bodySmall.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-          ),
+          backgroundColor: context.tokens.danger,
+          content: const Text('Could not save store. Check connection and try again.'),
         ),
       );
     }
+  }
+
+  Widget _responsivePair(Widget a, Widget b) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 360) {
+          return Column(children: [a, const SizedBox(height: 12), b]);
+        }
+        return Row(
+          children: [
+            Expanded(child: a),
+            const SizedBox(width: 10),
+            Expanded(child: b),
+          ],
+        );
+      },
+    );
   }
 
   @override
@@ -199,257 +189,134 @@ class _CreateStorePageState extends State<CreateStorePage> {
 
     return AppScreenScaffold(
       bottomClearance: false,
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      title: isEditing ? 'Edit Store Branch' : 'Onboard New Store',
+      leading: const BackButton(),
+      title: isEditing ? 'Edit store' : 'New store',
       subtitle: isEditing
-          ? 'Update branch contacts & customer code'
-          : 'Register hypermarket branch to UAE network',
-      actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: AppSpacing.sm),
-          child: StatusBadge(
-            label: isEditing ? 'Edit' : 'New',
-            variant: StatusVariant.neutral,
-            showDot: false,
-          ),
-        ),
-      ],
+          ? 'Update branch details and contacts'
+          : 'Register a branch in the UAE network',
       floatingBottom: StickyActionBar(
         primaryLabel: _isSaving
             ? 'Saving...'
-            : (isEditing ? 'Update Store Information' : 'Save Store Location'),
-        primaryIcon: Icons.storefront_rounded,
+            : (isEditing ? 'Save changes' : 'Save store'),
+        primaryIcon: Icons.storefront_outlined,
         primaryLoading: _isSaving,
         onPrimaryPressed: _isSaving ? null : _handleSave,
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Card 1: Branch & Retailer Chain
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionHeader(
-                  icon: Icons.storefront_rounded,
-                  iconColor: AppColors.primary,
-                  microLabel: 'BRANCH IDENTITY',
-                  title: 'Name & Retailer Chain',
-                ),
-                const SizedBox(height: AppSpacing.md),
+                const SectionHeader(title: 'Branch identity', bottomGap: 12),
                 AppTextField(
                   controller: _storeNameController,
-                  label: 'Store Branch Name *',
+                  label: 'Store branch name',
                   hint: 'e.g. Lulu Hypermarket - Al Barsha',
+                  errorText: _nameError,
+                  onChanged: (_) {
+                    if (_nameError != null) setState(() => _nameError = null);
+                  },
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 14),
                 SearchableSelectField<String>(
-                  label: 'Retailer / Chain *',
+                  label: 'Retailer / chain',
                   value: _selectedRetailer,
                   hintText: 'Select or type chain name',
                   allowCustomValue: true,
-                  prefixIcon: const Icon(Icons.storefront_rounded, size: 20, color: AppColors.primary),
-                  options: _popularRetailers
-                      .map((chain) => SearchableOption<String>(value: chain, label: chain))
+                  options: _chains
+                      .map((c) => SearchableOption<String>(value: c, label: c))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedRetailer = val);
-                    }
+                    if (val != null) setState(() => _selectedRetailer = val);
                   },
                   onCustomValueSubmitted: (val) {
                     setState(() {
                       _selectedRetailer = val;
-                      if (!_popularRetailers.contains(val)) {
-                        _popularRetailers.insert(0, val);
-                      }
+                      if (!_chains.contains(val)) _chains.insert(0, val);
                     });
                   },
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sectionGap),
-
-          // Card 2: Location & Codes
+          const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionHeader(
-                  icon: Icons.location_on_outlined,
-                  iconColor: AppColors.accent,
-                  microLabel: 'LOCATION & CODES',
-                  title: 'Emirate & System Codes',
-                ),
-                const SizedBox(height: AppSpacing.md),
+                const SectionHeader(title: 'Location and codes', bottomGap: 12),
                 SearchableSelectField<String>(
-                  label: 'Emirate *',
+                  label: 'Emirate',
                   value: _selectedEmirate,
-                  prefixIcon: const Icon(Icons.location_on_outlined, size: 20, color: AppColors.accent),
                   options: _emirates
                       .map((em) => SearchableOption<String>(value: em, label: em))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) {
-                      setState(() => _selectedEmirate = val);
-                    }
+                    if (val != null) setState(() => _selectedEmirate = val);
                   },
                 ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth < 340) {
-                      return Column(
-                        children: [
-                          AppTextField(
-                            controller: _customerCodeController,
-                            label: 'Customer Code (Optional)',
-                            hint: 'e.g. 10482',
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          AppTextField(
-                            controller: _branchCodeController,
-                            label: 'Branch Code (Optional)',
-                            hint: 'e.g. DXB-04',
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _customerCodeController,
-                            label: 'Customer Code (Optional)',
-                            hint: 'e.g. 10482',
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: AppTextField(
-                            controller: _branchCodeController,
-                            label: 'Branch Code (Optional)',
-                            hint: 'e.g. DXB-04',
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                const SizedBox(height: 14),
+                _responsivePair(
+                  AppTextField(
+                    controller: _customerCodeController,
+                    label: 'Customer code (optional)',
+                    hint: '10482',
+                    isMono: true,
+                  ),
+                  AppTextField(
+                    controller: _branchCodeController,
+                    label: 'Branch code (optional)',
+                    hint: 'DXB-04',
+                    isMono: true,
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: 14),
                 AppTextField(
                   controller: _cityController,
-                  label: 'City / Neighborhood',
-                  hint: 'e.g. Al Barsha 1, Dubai',
+                  label: 'City / neighborhood',
+                  hint: 'e.g. Al Barsha 1',
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sectionGap),
-
-          // Card 3: Key Field Contacts
+          const SizedBox(height: AppSpacing.md),
           AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SectionHeader(
-                  icon: Icons.contacts_outlined,
-                  iconColor: AppColors.success,
-                  microLabel: 'KEY CONTACTS',
-                  title: 'Field Operations & Leads',
+                const SectionHeader(title: 'Key contacts', bottomGap: 12),
+                _responsivePair(
+                  AppTextField(
+                    controller: _smnContactController,
+                    label: 'SMN contact',
+                    hint: 'Account lead name',
+                  ),
+                  AppTextField(
+                    controller: _merchandiserLeadController,
+                    label: 'Field lead',
+                    hint: 'Lead in charge',
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth < 340) {
-                      return Column(
-                        children: [
-                          AppTextField(
-                            controller: _smnContactController,
-                            label: 'SMN / Key Account Contact',
-                            hint: 'Lead person name',
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          AppTextField(
-                            controller: _merchandiserLeadController,
-                            label: 'Merchandiser Lead',
-                            hint: 'Merchandiser in charge',
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _smnContactController,
-                            label: 'SMN / Account Contact',
-                            hint: 'Lead person name',
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: AppTextField(
-                            controller: _merchandiserLeadController,
-                            label: 'Merchandiser Lead',
-                            hint: 'Merchandiser in charge',
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (constraints.maxWidth < 340) {
-                      return Column(
-                        children: [
-                          AppTextField(
-                            controller: _contactPersonController,
-                            label: 'Branch Manager / Receiving Lead',
-                            hint: 'On-site contact name',
-                          ),
-                          const SizedBox(height: AppSpacing.md),
-                          AppTextField(
-                            controller: _contactPhoneController,
-                            label: 'Contact Phone Number',
-                            hint: '+971 50 000 0000',
-                            keyboardType: TextInputType.phone,
-                          ),
-                        ],
-                      );
-                    }
-                    return Row(
-                      children: [
-                        Expanded(
-                          child: AppTextField(
-                            controller: _contactPersonController,
-                            label: 'Branch Manager / Receiving',
-                            hint: 'On-site contact name',
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm + 2),
-                        Expanded(
-                          child: AppTextField(
-                            controller: _contactPhoneController,
-                            label: 'Contact Phone',
-                            hint: '+971 50 000 0000',
-                            keyboardType: TextInputType.phone,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                const SizedBox(height: 14),
+                _responsivePair(
+                  AppTextField(
+                    controller: _contactPersonController,
+                    label: 'Branch manager',
+                    hint: 'On-site contact',
+                  ),
+                  AppTextField(
+                    controller: _contactPhoneController,
+                    label: 'Contact phone',
+                    hint: '+971 50 000 0000',
+                    keyboardType: TextInputType.phone,
+                    isMono: true,
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sectionGap),
         ],
       ),
     );

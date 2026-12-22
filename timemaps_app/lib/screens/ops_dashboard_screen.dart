@@ -1,21 +1,17 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
-import 'timemap_calendar_screen.dart';
-import 'create_schedule_page.dart';
-import 'create_store_page.dart';
-import 'create_promoter_page.dart';
-import 'create_project_page.dart';
-import 'create_drop_page.dart';
-import 'create_collection_page.dart';
-import 'promoter_audit_page.dart';
-import 'operations_menu_page.dart';
 import 'badge_tracker_screen.dart';
+import 'create_schedule_page.dart';
+import 'promoter_audit_page.dart';
 import 'store_management_screen.dart';
+import 'timemap_calendar_screen.dart';
 
 class OpsDashboardScreen extends StatefulWidget {
   final int initialTab;
@@ -26,21 +22,30 @@ class OpsDashboardScreen extends StatefulWidget {
 }
 
 class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
-  late int _currentNavIndex;
-  late PageController _pageController;
-  String _selectedEmirate = 'All';
-  DateTime _selectedDate = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
-  bool _isLoading = true;
-  Map<String, dynamic> _kpis = {};
-  List<LiveStoreHub> _allLiveStores = [];
-  String _searchQuery = '';
-  final TextEditingController _searchController = TextEditingController();
-  Map<String, int> _weeklyCampaignCounts = {};
-  late final ScrollController _dateStripController;
-  late DateTime _anchorDate;
-  late List<DateTime> _stripDays;
+  static const List<AppNavDestination> _destinations = [
+    AppNavDestination(
+      icon: Icons.dashboard_outlined,
+      activeIcon: Icons.dashboard_rounded,
+      label: 'Live',
+    ),
+    AppNavDestination(
+      icon: Icons.calendar_month_outlined,
+      activeIcon: Icons.calendar_month_rounded,
+      label: 'Schedule',
+    ),
+    AppNavDestination(
+      icon: Icons.badge_outlined,
+      activeIcon: Icons.badge_rounded,
+      label: 'Badges',
+    ),
+    AppNavDestination(
+      icon: Icons.storefront_outlined,
+      activeIcon: Icons.storefront_rounded,
+      label: 'Stores',
+    ),
+  ];
 
-  final List<String> _emirates = [
+  static const List<String> _emirates = [
     'All',
     'Dubai',
     'Abu Dhabi',
@@ -51,12 +56,32 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     'Fujairah',
   ];
 
+  late int _currentNavIndex;
+  late PageController _pageController;
+  String _selectedEmirate = 'All';
+  late DateTime _selectedDate;
+  bool _isLoading = true;
+  String? _loadError;
+  Map<String, dynamic> _kpis = {};
+  List<LiveStoreHub> _allLiveStores = [];
+  bool _searchOpen = false;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
+  Map<String, int> _weeklyCampaignCounts = {};
+  late final ScrollController _dateStripController;
+  late DateTime _anchorDate;
+  late List<DateTime> _stripDays;
+
+  static const double _stripItemWidth = 48.0;
+  static const double _stripItemGap = 6.0;
+
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     _selectedDate = DateTime(now.year, now.month, now.day);
-    _currentNavIndex = widget.initialTab;
+    _currentNavIndex = widget.initialTab.clamp(0, _destinations.length - 1);
     _pageController = PageController(initialPage: _currentNavIndex);
     _dateStripController = ScrollController();
     _anchorDate = _selectedDate;
@@ -69,18 +94,18 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _pageController.dispose();
     _searchController.dispose();
     _dateStripController.dispose();
     super.dispose();
   }
 
+  bool _isSameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
   void _ensureSelectedDateInStrip() {
-    final contains = _stripDays.any((d) =>
-        d.year == _selectedDate.year &&
-        d.month == _selectedDate.month &&
-        d.day == _selectedDate.day);
-    if (!contains) {
+    if (!_stripDays.any((d) => _isSameDay(d, _selectedDate))) {
       _anchorDate = _selectedDate;
       _stripDays = List.generate(61, (i) => _anchorDate.add(Duration(days: i - 30)));
     }
@@ -88,23 +113,20 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   void _scrollToSelectedDate({bool animate = true}) {
     if (!_dateStripController.hasClients) return;
-    final index = _stripDays.indexWhere((d) =>
-        d.year == _selectedDate.year &&
-        d.month == _selectedDate.month &&
-        d.day == _selectedDate.day);
+    final index = _stripDays.indexWhere((d) => _isSameDay(d, _selectedDate));
     if (index == -1) return;
 
-    final screenWidth = MediaQuery.of(context).size.width;
-    final itemOffset = index * 66.0;
-    final targetOffset = itemOffset - (screenWidth / 2) + 29.0;
-    final maxScroll = _dateStripController.position.maxScrollExtent;
-    final clamped = targetOffset.clamp(0.0, maxScroll);
+    final viewportWidth = MediaQuery.sizeOf(context).width;
+    final itemOffset = index * (_stripItemWidth + _stripItemGap);
+    final targetOffset = itemOffset - (viewportWidth / 2) + (_stripItemWidth / 2);
+    final clamped = targetOffset.clamp(0.0, _dateStripController.position.maxScrollExtent);
 
-    if (animate) {
+    final duration = appMotionDuration(context, 240);
+    if (animate && duration > Duration.zero) {
       _dateStripController.animateTo(
         clamped,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOutCubic,
+        duration: duration,
+        curve: Curves.easeOutCubic,
       );
     } else {
       _dateStripController.jumpTo(clamped);
@@ -113,535 +135,411 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   Future<void> _loadDashboardData({bool isUserPull = false}) async {
     if (!isUserPull && _allLiveStores.isEmpty) {
-      setState(() => _isLoading = true);
-    }
-    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
-    final data = await ApiService.getLiveDashboard(
-      date: dateStr,
-      emirate: 'All', // Always load national data so emirate filtering is instant
-    );
-
-    final startStr = DateFormat('yyyy-MM-dd').format(_stripDays.first);
-    final endStr = DateFormat('yyyy-MM-dd').format(_stripDays.last);
-    ApiService.getCampaignCountsForRange(startStr, endStr).then((counts) {
-      if (mounted) {
-        setState(() => _weeklyCampaignCounts = counts);
-      }
-    });
-
-    if (mounted) {
       setState(() {
-        _kpis = data['kpis'] ?? {};
-        _allLiveStores = data['live_stores'] ?? [];
+        _isLoading = true;
+        _loadError = null;
+      });
+    } else {
+      setState(() => _loadError = null);
+    }
+
+    try {
+      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+      final data = await ApiService.getLiveDashboard(
+        date: dateStr,
+        emirate: 'All',
+      );
+
+      final startStr = DateFormat('yyyy-MM-dd').format(_stripDays.first);
+      final endStr = DateFormat('yyyy-MM-dd').format(_stripDays.last);
+      ApiService.getCampaignCountsForRange(startStr, endStr).then((counts) {
+        if (mounted) {
+          setState(() => _weeklyCampaignCounts = counts);
+        }
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _kpis = (data['kpis'] as Map<String, dynamic>?) ?? {};
+        _allLiveStores = (data['live_stores'] as List<LiveStoreHub>?) ?? [];
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to reach operations server. Check your connection and retry.';
       });
     }
   }
 
-  void _onEmirateSelected(String emirate) {
+  void _selectDate(DateTime date, {bool scroll = true}) {
+    final normalized = DateTime(date.year, date.month, date.day);
+    if (_isSameDay(normalized, _selectedDate)) return;
     setState(() {
-      _selectedEmirate = emirate;
+      _selectedDate = normalized;
+      _ensureSelectedDateInStrip();
+    });
+    _loadDashboardData();
+    if (scroll) _scrollToSelectedDate(animate: true);
+  }
+
+  void _onSearchChanged(String val) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+      if (mounted) {
+        setState(() => _searchQuery = val.trim());
+      }
     });
   }
 
-  void _openActionCenter() async {
-    final res = await Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const OperationsMenuPage()),
+  void _switchTab(int idx) {
+    if (idx == _currentNavIndex) return;
+    setState(() => _currentNavIndex = idx);
+    final duration = appMotionDuration(context, 220);
+    if (duration == Duration.zero) {
+      _pageController.jumpToPage(idx);
+    } else {
+      _pageController.animateToPage(
+        idx,
+        duration: duration,
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
+  Future<void> _openQuickCreate() async {
+    final changed = await showQuickCreateSheet(context);
+    if (changed == true && mounted) {
+      _loadDashboardData(isUserPull: true);
+    }
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(2025),
+      lastDate: DateTime(2030),
     );
-    if (res == true) _loadDashboardData(isUserPull: true);
+    if (picked != null) _selectDate(picked);
   }
 
   @override
   Widget build(BuildContext context) {
+    final isExpanded = MediaQuery.sizeOf(context).width >= 600;
+    final pageView = PageView(
+      controller: _pageController,
+      physics: const NeverScrollableScrollPhysics(),
+      onPageChanged: (idx) => setState(() => _currentNavIndex = idx),
+      children: [
+        _buildDashboardView(context),
+        const TimeMapCalendarScreen(isEmbedded: true),
+        const BadgeTrackerScreen(isEmbedded: true),
+        const StoreManagementScreen(isEmbedded: true),
+      ],
+    );
+
+    if (isExpanded) {
+      return Scaffold(
+        backgroundColor: context.tokens.canvas,
+        body: Row(
+          children: [
+            AppNavRail(
+              currentIndex: _currentNavIndex,
+              destinations: _destinations,
+              onTap: _switchTab,
+            ),
+            Expanded(child: pageView),
+          ],
+        ),
+      );
+    }
+
     return Scaffold(
-      backgroundColor: AppColors.canvas,
-      extendBody: true,
-      body: PageView(
-        controller: _pageController,
-        physics: const NeverScrollableScrollPhysics(),
-        onPageChanged: (idx) {
-          setState(() {
-            _currentNavIndex = idx;
-          });
-        },
-        children: [
-          _buildDashboardView(context),
-          const TimeMapCalendarScreen(isEmbedded: true),
-          const BadgeTrackerScreen(isEmbedded: true),
-          const StoreManagementScreen(isEmbedded: true),
-        ],
-      ),
-      bottomNavigationBar: LiquidGlassNavBar(
+      backgroundColor: context.tokens.canvas,
+      body: pageView,
+      bottomNavigationBar: AppBottomNav(
         currentIndex: _currentNavIndex,
-        pageController: _pageController,
-        items: const [
-          LiquidGlassNavItem(
-            icon: Icons.dashboard_outlined,
-            activeIcon: Icons.dashboard_rounded,
-            label: 'Dashboard',
-          ),
-          LiquidGlassNavItem(
-            icon: Icons.calendar_month_outlined,
-            activeIcon: Icons.calendar_month_rounded,
-            label: 'Calendar',
-          ),
-          LiquidGlassNavItem(
-            icon: Icons.badge_outlined,
-            activeIcon: Icons.badge_rounded,
-            label: 'Badges',
-          ),
-          LiquidGlassNavItem(
-            icon: Icons.storefront_outlined,
-            activeIcon: Icons.storefront_rounded,
-            label: 'Stores',
-          ),
-        ],
-        onTap: (idx) {
-          setState(() {
-            _currentNavIndex = idx;
-          });
-          _pageController.animateToPage(
-            idx,
-            duration: const Duration(milliseconds: 320),
-            curve: Curves.easeOutCubic,
-          );
-        },
+        destinations: _destinations,
+        onTap: _switchTab,
       ),
     );
   }
 
   Widget _buildDashboardView(BuildContext context) {
+    final t = context.tokens;
     final now = DateTime.now();
-    final isToday = _selectedDate.year == now.year &&
-        _selectedDate.month == now.month &&
-        _selectedDate.day == now.day;
-    final dateDisplay = DateFormat('EEE, dd MMM yyyy').format(_selectedDate);
-    final query = _searchQuery.toLowerCase().trim();
+    final today = DateTime(now.year, now.month, now.day);
+    final isToday = _isSameDay(_selectedDate, today);
+    final dateShort = DateFormat('EEE, d MMM').format(_selectedDate);
+    final query = _searchQuery.toLowerCase();
+
     final filteredStores = _allLiveStores.where((s) {
       if (_selectedEmirate != 'All' &&
           !s.emirate.toLowerCase().contains(_selectedEmirate.toLowerCase())) {
         return false;
       }
       if (query.isEmpty) return true;
-      final matchStore = s.storeName.toLowerCase().contains(query);
-      final matchRetailer = s.retailer.toLowerCase().contains(query);
-      final matchSupervisor = s.supervisorName.toLowerCase().contains(query);
-      final matchPromoter = s.projects.any((p) =>
-          p.promoters.any((shift) => shift.promoterName.toLowerCase().contains(query)));
-      return matchStore || matchRetailer || matchSupervisor || matchPromoter;
+      return s.storeName.toLowerCase().contains(query) ||
+          s.retailer.toLowerCase().contains(query) ||
+          s.supervisorName.toLowerCase().contains(query) ||
+          s.projects.any((p) =>
+              p.projectName.toLowerCase().contains(query) ||
+              p.promoters.any((shift) => shift.promoterName.toLowerCase().contains(query)));
     }).toList();
 
-    final activeCampaignIds = <int>{};
+    final distinctStaff = <int>{};
     for (final s in filteredStores) {
       for (final p in s.projects) {
-        activeCampaignIds.add(p.projectId);
+        for (final shift in p.promoters) {
+          if (shift.promoterId > 0) distinctStaff.add(shift.promoterId);
+        }
       }
     }
-    final activeCampaignsCount = activeCampaignIds.length;
 
     return AppScreenScaffold(
-      title: 'Command Dashboard',
-      subtitle: '${isToday ? "Today, " : ""}$dateDisplay • UAE Operations',
-      bottomClearance: true,
-      onRefresh: _loadDashboardData,
+      title: 'Live Ops',
+      subtitle: isToday ? 'Today · $dateShort' : dateShort,
+      bottomClearance: false,
+      onRefresh: () => _loadDashboardData(isUserPull: true),
       actions: [
+        if (!isToday)
+          TextButton(
+            onPressed: () => _selectDate(today),
+            child: const Text('Today'),
+          ),
+        IconButton(
+          icon: Icon(
+            _searchOpen ? Icons.search_off_rounded : Icons.search_rounded,
+            size: 21,
+            color: _searchOpen ? t.accent : t.textPrimary,
+          ),
+          tooltip: _searchOpen ? 'Close search' : 'Search live ops',
+          onPressed: () {
+            setState(() {
+              _searchOpen = !_searchOpen;
+              if (!_searchOpen) {
+                _searchController.clear();
+                _searchQuery = '';
+              }
+            });
+          },
+        ),
+        IconButton(
+          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          tooltip: 'Create or dispatch',
+          onPressed: _openQuickCreate,
+        ),
         const OperatorHeaderButton(),
-        const SizedBox(width: 4),
-        IconButton(
-          icon: const Icon(Icons.grid_view_rounded, size: 20, color: AppColors.primary),
-          tooltip: 'Operations Menu',
-          visualDensity: VisualDensity.compact,
-          onPressed: _openActionCenter,
-        ),
-        IconButton(
-          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textPrimary),
-          tooltip: 'Refresh Operations',
-          visualDensity: VisualDensity.compact,
-          onPressed: _loadDashboardData,
-        ),
       ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Date Switcher Card
-          AppCard.compact(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      slivers: [
+        // Collapsible inline search bar
+        if (_searchOpen || _searchQuery.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: AppTextField(
+                controller: _searchController,
+                autofocus: _searchOpen && _searchQuery.isEmpty,
+                hint: 'Search stores, promoters, or leads...',
+                prefixIcon: Icon(Icons.search_rounded, size: 18, color: t.textMuted),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                onChanged: _onSearchChanged,
+              ),
+            ),
+          ),
+
+        // Slim 1-row calendar date strip + date picker button
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
             child: Row(
               children: [
+                Expanded(child: _buildCalendarDateStrip(today, t)),
+                const SizedBox(width: 4),
                 IconButton(
-                  icon: const Icon(Icons.chevron_left_rounded, size: 22, color: AppColors.textPrimary),
-                  tooltip: 'Previous Day',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate = _selectedDate.subtract(const Duration(days: 1));
-                      _ensureSelectedDateInStrip();
-                    });
-                    _loadDashboardData();
-                    _scrollToSelectedDate(animate: true);
-                  },
-                ),
-                Expanded(
-                  child: InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _selectedDate,
-                        firstDate: DateTime(2025),
-                        lastDate: DateTime(2030),
-                      );
-                      if (picked != null) {
-                        setState(() {
-                          _selectedDate = picked;
-                          _ensureSelectedDateInStrip();
-                        });
-                        _loadDashboardData();
-                        _scrollToSelectedDate(animate: true);
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(AppRadius.inner),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const IconBox(
-                            icon: Icons.calendar_today_rounded,
-                            color: AppColors.primary,
-                            isCompact: true,
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    dateDisplay,
-                                    style: AppText.bodyBold,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    '$activeCampaignsCount Active Campaign${activeCampaignsCount == 1 ? '' : 's'} • Tap to change',
-                                    style: AppText.caption.copyWith(
-                                      color: activeCampaignsCount > 0 ? AppColors.accent : AppColors.textMuted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    maxLines: 1,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: AppColors.textMuted),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.textPrimary),
-                  tooltip: 'Next Day',
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                  onPressed: () {
-                    setState(() {
-                      _selectedDate = _selectedDate.add(const Duration(days: 1));
-                      _ensureSelectedDateInStrip();
-                    });
-                    _loadDashboardData();
-                    _scrollToSelectedDate(animate: true);
-                  },
+                  icon: Icon(Icons.calendar_today_outlined, size: 18, color: t.textSecondary),
+                  tooltip: 'Pick a date',
+                  onPressed: _pickDate,
                 ),
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.sm),
+        ),
 
-          // 1b. MyWisdom Horizontal Calendar Date Strip with Campaign Counts
-          _buildCalendarDateStrip(),
-          const SizedBox(height: AppSpacing.itemGap),
+        // Single hairline KPI strip
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+            child: KpiStrip(
+              items: [
+                KpiStripItem(label: 'Stores', value: '${filteredStores.length}'),
+                KpiStripItem(label: 'Staff', value: '${distinctStaff.length}'),
+                KpiStripItem(
+                  label: 'Drops',
+                  value: '${_kpis['pending_drops'] ?? 0}',
+                  valueColor: ((_kpis['pending_drops'] ?? 0) as int? ?? 0) > 0 ? t.warning : t.textPrimary,
+                ),
+                KpiStripItem(
+                  label: 'Collect',
+                  value: '${_kpis['pending_collections'] ?? 0}',
+                  valueColor: ((_kpis['pending_collections'] ?? 0) as int? ?? 0) > 0 ? t.accent : t.textPrimary,
+                ),
+              ],
+            ),
+          ),
+        ),
 
-          // 2. KPI Section (2x2 Grid)
-          _buildKpiGrid(filteredStores),
-          const SizedBox(height: AppSpacing.itemGap),
-
-          // 3. Quick Action Shortcuts Carousel
-          SizedBox(
-            height: 36,
-            child: ListView(
+        // Compact emirate filter row (48dp touch height)
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 48,
+            child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              children: [
-                AppButton(
-                  label: 'Batch Schedule',
-                  icon: Icons.bolt_rounded,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateSchedulePage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton.secondary(
-                  label: '+ Campaign',
-                  icon: Icons.campaign_outlined,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateProjectPage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton.secondary(
-                  label: '+ Store',
-                  icon: Icons.storefront_outlined,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateStorePage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton.secondary(
-                  label: '+ Promoter',
-                  icon: Icons.person_add_alt_outlined,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreatePromoterPage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton.secondary(
-                  label: 'Drop',
-                  icon: Icons.local_shipping_outlined,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateDropPage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-                const SizedBox(width: 6),
-                AppButton.secondary(
-                  label: 'Collection',
-                  icon: Icons.repeat_rounded,
-                  height: 36,
-                  autoWidth: true,
-                  onPressed: () async {
-                    final res = await Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => const CreateCollectionPage()),
-                    );
-                    if (res == true) _loadDashboardData();
-                  },
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.itemGap),
-
-          // 4. Search & Filter Bar
-          AppCard.compact(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                AppTextField(
-                  controller: _searchController,
-                  hint: 'Search stores, promoters, chains, or supervisors...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.accent),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 16),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                  onChanged: (val) => setState(() => _searchQuery = val),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  height: 32,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _emirates.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 6),
-                    itemBuilder: (ctx, i) {
-                      final em = _emirates[i];
-                      return FilterPill(
-                        label: em,
-                        isSelected: _selectedEmirate == em,
-                        onTap: () => _onEmirateSelected(em),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 5. Section Header
-          SectionHeader(
-            icon: Icons.storefront_rounded,
-            iconColor: AppColors.primary,
-            microLabel: _selectedEmirate == 'All' ? 'UAE National Deployment' : '$_selectedEmirate Region',
-            title: 'Live Store Deployment',
-            trailing: StatusBadge(
-              label: '${filteredStores.length} Stores',
-              variant: StatusVariant.info,
-            ),
-          ),
-
-          // 6. Store Cards Roster
-          if (_isLoading)
-            const AppSkeletonList(count: 4)
-          else if (filteredStores.isEmpty)
-            EmptyState(
-              icon: Icons.storefront_outlined,
-              title: 'No active stores matching filter',
-              description: 'Try adjusting your region or search filters, or schedule shifts now.',
-              actionLabel: 'Schedule Shifts',
-              onAction: () async {
-                final res = await Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const CreateSchedulePage()),
+              itemCount: _emirates.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              itemBuilder: (ctx, i) {
+                final em = _emirates[i];
+                return FilterPill(
+                  label: em,
+                  isSelected: _selectedEmirate == em,
+                  onTap: () => setState(() => _selectedEmirate = em),
                 );
-                if (res == true) _loadDashboardData();
               },
-            )
-          else
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: filteredStores.length,
-              separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.itemGap),
-              itemBuilder: (ctx, idx) => _buildLiveStoreCard(filteredStores[idx]),
             ),
-        ],
-      ),
+          ),
+        ),
+
+        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xs)),
+
+        // Lazy sliver content
+        if (_isLoading)
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
+        else if (_loadError != null)
+          SliverToBoxAdapter(
+            child: EmptyState.error(
+              message: _loadError!,
+              onRetry: _loadDashboardData,
+            ),
+          )
+        else if (filteredStores.isEmpty)
+          SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.storefront_outlined,
+              title: 'No live stores for this view',
+              description: _searchQuery.isNotEmpty || _selectedEmirate != 'All'
+                  ? 'Clear your filters to see all scheduled deployments.'
+                  : 'Schedule shifts for this date to populate live coverage.',
+              actionLabel: _searchQuery.isNotEmpty || _selectedEmirate != 'All'
+                  ? 'Clear filters'
+                  : 'Schedule shifts',
+              onAction: () async {
+                if (_searchQuery.isNotEmpty || _selectedEmirate != 'All') {
+                  _searchController.clear();
+                  setState(() {
+                    _searchQuery = '';
+                    _selectedEmirate = 'All';
+                  });
+                } else {
+                  final res = await Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const CreateSchedulePage()),
+                  );
+                  if (res == true && mounted) _loadDashboardData();
+                }
+              },
+            ),
+          )
+        else
+          SliverList.separated(
+            itemCount: filteredStores.length,
+            separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+            itemBuilder: (ctx, idx) => _buildLiveStoreCard(filteredStores[idx], t),
+          ),
+      ],
     );
   }
 
-  Widget _buildCalendarDateStrip() {
+  Widget _buildCalendarDateStrip(DateTime today, AppTokens t) {
     return SizedBox(
-      height: 66,
+      height: 58,
       child: ListView.separated(
         controller: _dateStripController,
         scrollDirection: Axis.horizontal,
         physics: const BouncingScrollPhysics(),
         itemCount: _stripDays.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        separatorBuilder: (_, __) => const SizedBox(width: _stripItemGap),
         itemBuilder: (context, index) {
           final day = _stripDays[index];
-          final isSelected = day.year == _selectedDate.year &&
-              day.month == _selectedDate.month &&
-              day.day == _selectedDate.day;
+          final isSelected = _isSameDay(day, _selectedDate);
+          final isToday = _isSameDay(day, today);
           final dStr = DateFormat('yyyy-MM-dd').format(day);
           final count = _weeklyCampaignCounts[dStr] ?? 0;
-          final isToday = DateTime.now().year == day.year &&
-              DateTime.now().month == day.month &&
-              DateTime.now().day == day.day;
 
-          return InkWell(
-            onTap: () {
-              if (!isSelected) {
-                setState(() => _selectedDate = day);
-                _loadDashboardData();
-                _scrollToSelectedDate(animate: true);
-              }
-            },
-            borderRadius: BorderRadius.circular(AppRadius.inner),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 58,
-              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.primary
-                    : (isToday ? AppColors.primarySoft : AppColors.surface),
-                borderRadius: BorderRadius.circular(AppRadius.inner),
-                border: Border.all(
-                  color: isSelected
-                      ? AppColors.primary
-                      : (isToday ? AppColors.accent : AppColors.borderSubtle),
-                  width: isSelected || isToday ? 1.5 : 1.0,
+          return Semantics(
+            button: true,
+            selected: isSelected,
+            label: '${DateFormat('EEEE d MMMM').format(day)}${count > 0 ? ", $count campaigns" : ""}',
+            child: InkWell(
+              onTap: () => _selectDate(day),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: AnimatedContainer(
+                duration: appMotionDuration(context, 160),
+                width: _stripItemWidth,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                decoration: BoxDecoration(
+                  color: isSelected ? t.inkPrimary : t.surface,
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: isSelected
+                        ? t.inkPrimary
+                        : (isToday ? t.accent : t.borderSubtle),
+                    width: isSelected || isToday ? 1.5 : 1.0,
+                  ),
                 ),
-                boxShadow: isSelected ? AppShadows.card : null,
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    DateFormat('E').format(day).toUpperCase(),
-                    style: AppText.micro.copyWith(
-                      color: isSelected ? Colors.white70 : AppColors.textMuted,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    '${day.day}',
-                    style: AppText.bodyBold.copyWith(
-                      color: isSelected ? Colors.white : AppColors.textPrimary,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1.5),
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? Colors.white.withOpacity(0.2)
-                          : (count > 0 ? AppColors.accentSoft : AppColors.surfaceMuted),
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Text(
-                      count > 0 ? '$count Cmp' : '—',
-                      style: AppText.caption.copyWith(
-                        color: isSelected
-                            ? Colors.white
-                            : (count > 0 ? AppColors.accent : AppColors.textMuted),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w700,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      DateFormat('E').format(day),
+                      style: AppText.overline.copyWith(
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.0,
+                        color: isSelected ? t.onInkPrimary.withOpacity(0.75) : t.textMuted,
                       ),
-                      maxLines: 1,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 1),
+                    Text(
+                      '${day.day}',
+                      style: AppText.bodyBold.copyWith(
+                        fontSize: 14.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        color: isSelected ? t.onInkPrimary : t.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Container(
+                      width: 5,
+                      height: 5,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: count > 0
+                            ? (isSelected ? t.onInkPrimary : t.accent)
+                            : Colors.transparent,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -650,141 +548,34 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     );
   }
 
-  Widget _buildKpiGrid(List<LiveStoreHub> currentStores) {
-    final liveStoresCount = currentStores.length;
-    final distinctStaff = <int>{};
-    for (final s in currentStores) {
-      for (final p in s.projects) {
-        for (final shift in p.promoters) {
-          if (shift.promoterId > 0) distinctStaff.add(shift.promoterId);
-        }
-      }
-    }
-    final activePromotersCount = distinctStaff.length;
-    final pendingDrops = _kpis['pending_drops'] ?? 0;
-    final pendingCollections = _kpis['pending_collections'] ?? 0;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: KpiTile.horizontal(
-                label: 'Live Stores',
-                value: '$liveStoresCount',
-                icon: Icons.storefront_rounded,
-                iconColor: AppColors.accent,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.itemGap),
-            Expanded(
-              child: KpiTile.horizontal(
-                label: 'Active Staff',
-                value: '$activePromotersCount',
-                icon: Icons.people_alt_rounded,
-                iconColor: AppColors.success,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.itemGap),
-        Row(
-          children: [
-            Expanded(
-              child: KpiTile.horizontal(
-                label: 'Drops Due',
-                value: '$pendingDrops',
-                icon: Icons.local_shipping_rounded,
-                iconColor: AppColors.warning,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.itemGap),
-            Expanded(
-              child: KpiTile.horizontal(
-                label: 'Collections',
-                value: '$pendingCollections',
-                icon: Icons.repeat_rounded,
-                iconColor: AppColors.purple,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildLiveStoreCard(LiveStoreHub store) {
+  Widget _buildLiveStoreCard(LiveStoreHub store, AppTokens t) {
     return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Row 1: Chain Emblem + Store Name + Emirate Badge
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              InitialsAvatar(name: store.retailer, size: 36),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      store.storeName,
-                      style: AppText.bodyBold,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            store.retailer,
-                            style: AppText.caption.copyWith(fontWeight: FontWeight.w700),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text('•', style: AppText.caption),
-                        const SizedBox(width: 4),
-                        Text(store.emirate, style: AppText.caption),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              StatusBadge(
-                label: store.emirate,
-                variant: StatusVariant.neutral,
-                maxWidth: 90,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Supervisor Pill Row
-          AppCard.flat(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const IconBox(
-                  icon: Icons.supervisor_account_rounded,
-                  color: AppColors.purple,
-                  isCompact: true,
-                ),
-                const SizedBox(width: 8),
+                InitialsAvatar(name: store.retailer, size: 36),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('FIELD SUPERVISOR', style: AppText.micro.copyWith(color: AppColors.textMuted)),
                       Text(
-                        store.supervisorName,
-                        style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w700),
-                        maxLines: 1,
+                        store.storeName,
+                        style: AppText.title.copyWith(color: t.textPrimary),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${store.retailer} · ${store.emirate} · Lead: ${store.supervisorName}',
+                        style: AppText.caption.copyWith(color: t.textSecondary),
+                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
@@ -793,179 +584,131 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          const Divider(height: 1, color: AppColors.borderSubtle),
-          const SizedBox(height: AppSpacing.md),
-
-          // Projects & Promoters Under This Store
-          ...store.projects.map((project) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          for (final project in store.projects) ...[
+            Divider(height: 1, thickness: 1, color: t.borderSubtle),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      project.projectName,
+                      style: AppText.label.copyWith(color: t.accent),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Text(
+                    '${project.promoters.length} staff',
+                    style: AppText.caption.copyWith(
+                      color: t.textMuted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final p in project.promoters)
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 4, 6),
+                child: Row(
                   children: [
-                    Container(
-                      width: 3,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        project.projectName.toUpperCase(),
-                        style: AppText.micro.copyWith(color: AppColors.accent),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    StatusBadge(
-                      label: '${project.promoters.length} Staff',
-                      variant: StatusVariant.neutral,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ...project.promoters.map((p) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: AppCard.flat(
-                      padding: const EdgeInsets.all(10),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              const IconBox(
-                                icon: Icons.person_rounded,
-                                color: AppColors.primary,
-                                isCompact: true,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
+                              Flexible(
                                 child: Text(
                                   p.promoterName,
-                                  style: AppText.bodyBold,
+                                  style: AppText.bodyBold.copyWith(color: t.textPrimary),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              const StatusBadge(
-                                label: 'ON DUTY',
-                                variant: StatusVariant.success,
-                                showDot: true,
-                              ),
+                              const SizedBox(width: 6),
+                              StatusBadge.fromStatus(p.status),
                             ],
                           ),
-                          const SizedBox(height: 6),
-                          Row(
-                            children: [
-                              const Icon(Icons.access_time_rounded, size: 13, color: AppColors.textMuted),
-                              const SizedBox(width: 4),
-                              Text(
-                                '${_formatTime(p.startTime)} – ${_formatTime(p.endTime)}',
-                                style: AppText.caption.copyWith(fontFamily: 'monospace'),
-                              ),
-                              const SizedBox(width: 6),
-                              Text('•', style: AppText.caption),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    'Break: ${p.breakTimings ?? "None"}',
-                                    style: AppText.caption,
-                                    maxLines: 1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: AppButton.secondary(
-                                  label: 'Call',
-                                  icon: Icons.phone_rounded,
-                                  height: 32,
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  onPressed: () => _makeCall(p.promoterPhone),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: AppButton.secondary(
-                                  label: 'WhatsApp',
-                                  icon: Icons.chat_bubble_rounded,
-                                  height: 32,
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  onPressed: () => _openWhatsApp(p.promoterPhone),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: AppButton.secondary(
-                                  label: 'Audit',
-                                  icon: Icons.star_rounded,
-                                  height: 32,
-                                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => PromoterAuditPage(
-                                          promoterId: p.promoterId,
-                                          promoterName: p.promoterName,
-                                          promoterPhone: p.promoterPhone,
-                                          storeId: store.storeId,
-                                          storeName: store.storeName,
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                            ],
+                          const SizedBox(height: 2),
+                          Text(
+                            '${formatShiftRange(p.startTime, p.endTime)}'
+                            '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
+                            style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
-                  );
-                }),
-              ],
-            );
-          }),
+                    IconButton(
+                      icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
+                      tooltip: 'Call ${p.promoterName}',
+                      onPressed: () => _makeCall(p.promoterPhone),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: t.success),
+                      tooltip: 'WhatsApp ${p.promoterName}',
+                      onPressed: () => _openWhatsApp(p.promoterPhone),
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.star_outline_rounded, size: 20, color: t.accent),
+                      tooltip: 'Audit ${p.promoterName}',
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PromoterAuditPage(
+                              promoterId: p.promoterId,
+                              promoterName: p.promoterName,
+                              promoterPhone: p.promoterPhone,
+                              storeId: store.storeId,
+                              storeName: store.storeName,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ],
       ),
     );
   }
 
-  String _formatTime(String time) {
-    if (time.length >= 5) return time.substring(0, 5);
-    return time;
-  }
-
   Future<void> _makeCall(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleanPhone.isEmpty) {
+      _showNotice('No phone number available.');
+      return;
+    }
     final uri = Uri.parse('tel:$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Calling $phone...')));
+    } else {
+      _showNotice('Unable to place call to $phone.');
     }
   }
 
   Future<void> _openWhatsApp(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.isEmpty) {
+      _showNotice('No WhatsApp number available.');
+      return;
+    }
     final uri = Uri.parse('https://wa.me/$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Opening WhatsApp for $phone...')));
+    } else {
+      _showNotice('Unable to open WhatsApp for $phone.');
     }
+  }
+
+  void _showNotice(String msg) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 }

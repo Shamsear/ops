@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:image_picker/image_picker.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
-import 'login_screen.dart';
 import 'promoter_audit_page.dart';
 
 class SupervisorHubScreen extends StatefulWidget {
@@ -18,18 +18,25 @@ class SupervisorHubScreen extends StatefulWidget {
   State<SupervisorHubScreen> createState() => _SupervisorHubScreenState();
 }
 
-class _SupervisorHubScreenState extends State<SupervisorHubScreen> with SingleTickerProviderStateMixin {
+class _SupervisorHubScreenState extends State<SupervisorHubScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
   bool _isLoading = true;
+  String? _loadError;
   List<LiveStoreHub> _myStores = [];
   List<LogisticsDropItem> _myDrops = [];
   List<LogisticsCollectionItem> _myCollections = [];
+  final Set<int> _pendingDropIds = {};
+  final Set<int> _pendingCollectionIds = {};
   final ImagePicker _picker = ImagePicker();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _loadSupervisorData();
   }
 
@@ -40,445 +47,456 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen> with SingleTi
   }
 
   Future<void> _loadSupervisorData() async {
-    setState(() => _isLoading = true);
-    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    setState(() {
+      if (_myStores.isEmpty && _myDrops.isEmpty && _myCollections.isEmpty) {
+        _isLoading = true;
+      }
+      _loadError = null;
+    });
+    try {
+      final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+      final results = await Future.wait([
+        ApiService.getLiveDashboard(date: today),
+        ApiService.getDrops(date: today),
+        ApiService.getCollections(date: today),
+      ]);
 
-    final dashData = await ApiService.getLiveDashboard(date: today);
-    final allStores = (dashData['live_stores'] as List<LiveStoreHub>?) ?? [];
-    
-    // Filter stores assigned to this supervisor (or all stores if ops lead)
-    final filteredStores = allStores.where(
-      (s) => s.supervisorId == widget.supervisor.id || widget.supervisor.role == 'OPS_ADMIN',
-    ).toList();
+      final dashData = results[0] as Map<String, dynamic>;
+      final allStores = (dashData['live_stores'] as List<LiveStoreHub>?) ?? [];
+      final filteredStores = allStores
+          .where((s) =>
+              s.supervisorId == widget.supervisor.id || widget.supervisor.role == 'OPS_ADMIN')
+          .toList();
 
-    final drops = await ApiService.getDrops(date: today);
-    final collections = await ApiService.getCollections(date: today);
-
-    if (mounted) {
+      if (!mounted) return;
       setState(() {
-        _myStores = filteredStores.isNotEmpty ? filteredStores : allStores;
-        _myDrops = drops;
-        _myCollections = collections;
+        _myStores = filteredStores;
+        _myDrops = results[1] as List<LogisticsDropItem>;
+        _myCollections = results[2] as List<LogisticsCollectionItem>;
         _isLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = 'Unable to load field hub data. Check connection and retry.';
       });
     }
   }
 
   Future<void> _makeCall(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
+    if (cleanPhone.isEmpty) {
+      _showSnack('No phone number available.');
+      return;
+    }
     final uri = Uri.parse('tel:$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Calling $phone...')));
+    } else {
+      _showSnack('Unable to place call to $phone.');
     }
   }
 
   Future<void> _openWhatsApp(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (cleanPhone.isEmpty) {
+      _showSnack('No WhatsApp number available.');
+      return;
+    }
     final uri = Uri.parse('https://wa.me/$cleanPhone');
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Opening WhatsApp for $phone...')));
+    } else {
+      _showSnack('Unable to open WhatsApp for $phone.');
     }
   }
 
   Future<void> _captureStandPhoto(LiveStoreHub store) async {
     try {
-      final XFile? photo = await _picker.pickImage(
+      XFile? photo = await _picker.pickImage(
         source: ImageSource.camera,
         maxWidth: 1600,
         imageQuality: 85,
       );
-
+      photo ??= await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
       if (photo != null && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            backgroundColor: AppColors.success,
-            content: Text('Stand photo verified & uploaded for ${store.storeName}!'),
-          ),
-        );
+        _showSnack('Photo saved locally for ${store.storeName}. Cloud upload is not yet enabled.');
       }
-    } catch (e) {
-      try {
-        final XFile? photo = await _picker.pickImage(
-          source: ImageSource.gallery,
-          maxWidth: 1600,
-          imageQuality: 85,
-        );
-        if (photo != null && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              backgroundColor: AppColors.success,
-              content: Text('Stand photo verified & uploaded for ${store.storeName}!'),
-            ),
-          );
-        }
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Photo logged for ${store.storeName}')),
-          );
-        }
+    } catch (_) {
+      if (mounted) {
+        _showSnack('Camera unavailable on this device.', isError: true);
       }
     }
   }
 
-  Future<void> _markDropDelivered(LogisticsDropItem drop) async {
+  Future<void> _confirmMarkDropDelivered(LogisticsDropItem drop) async {
+    final ok = await _confirmDialog(
+      title: 'Confirm drop delivery?',
+      body: 'Mark POSM drop-off at ${drop.storeName} as delivered.',
+      confirmLabel: 'Mark delivered',
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _pendingDropIds.add(drop.id));
     final success = await ApiService.updateDropStatus(drop.id, 'DELIVERED');
-    if (success && mounted) {
+    if (!mounted) return;
+    setState(() => _pendingDropIds.remove(drop.id));
+
+    if (success) {
+      await _loadSupervisorData();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.success,
-          content: Text('Drop marked as DELIVERED to ${drop.storeName}!'),
+          content: Text('Drop delivered to ${drop.storeName}.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              final reverted = await ApiService.updateDropStatus(drop.id, 'PENDING');
+              if (mounted && reverted) {
+                _loadSupervisorData();
+              } else if (mounted) {
+                _showSnack('Could not undo drop update.', isError: true);
+              }
+            },
+          ),
         ),
       );
-      _loadSupervisorData();
+    } else {
+      _showSnack('Could not update drop status. Please try again.', isError: true);
     }
   }
 
-  Future<void> _markCollectionComplete(LogisticsCollectionItem col) async {
+  Future<void> _confirmMarkCollectionComplete(LogisticsCollectionItem col) async {
+    final ok = await _confirmDialog(
+      title: 'Confirm stand retrieval?',
+      body: 'Mark return collection from ${col.storeName} as collected.',
+      confirmLabel: 'Mark collected',
+    );
+    if (!ok || !mounted) return;
+
+    setState(() => _pendingCollectionIds.add(col.id));
     final success = await ApiService.updateCollectionStatus(col.id, 'COLLECTED');
-    if (success && mounted) {
+    if (!mounted) return;
+    setState(() => _pendingCollectionIds.remove(col.id));
+
+    if (success) {
+      await _loadSupervisorData();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          backgroundColor: AppColors.success,
-          content: Text('Return collection confirmed from ${col.storeName}!'),
+          content: Text('Collection retrieved from ${col.storeName}.'),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              final reverted = await ApiService.updateCollectionStatus(col.id, 'PENDING');
+              if (mounted && reverted) {
+                _loadSupervisorData();
+              } else if (mounted) {
+                _showSnack('Could not undo collection update.', isError: true);
+              }
+            },
+          ),
         ),
       );
-      _loadSupervisorData();
+    } else {
+      _showSnack('Could not update collection status. Please try again.', isError: true);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AppScreenScaffold(
-      title: 'Supervisor Field Hub',
-      subtitle: 'Field Inspection & Logistics Dispatch',
-      onRefresh: _loadSupervisorData,
-      actions: [
-        IconButton(
-          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textPrimary),
-          tooltip: 'Refresh Hub Data',
-          onPressed: _loadSupervisorData,
-        ),
-        IconButton(
-          icon: const Icon(Icons.logout_rounded, size: 20, color: AppColors.textMuted),
-          tooltip: 'Sign Out',
-          onPressed: () {
-            Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(builder: (_) => const LoginScreen()),
-            );
-          },
-        ),
-      ],
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 1. Profile & Mini-stats Header Card
-          AppCard(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    InitialsAvatar(
-                      name: widget.supervisor.name,
-                      size: 48,
-                      backgroundColor: AppColors.primarySoft,
-                      foregroundColor: AppColors.primary,
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.supervisor.name,
-                            style: AppText.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'IML Regional Operations Supervisor',
-                            style: AppText.bodySmall,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    const StatusBadge(
-                      label: 'ON DUTY',
-                      variant: StatusVariant.success,
-                      showDot: true,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                const Divider(height: 1, color: AppColors.borderSubtle),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _miniStat('My Stores', '${_myStores.length}', AppColors.primary),
-                    ),
-                    Container(width: 1, height: 28, color: AppColors.borderSubtle),
-                    Expanded(
-                      child: _miniStat('Drops Due', '${_myDrops.length}', AppColors.warning),
-                    ),
-                    Container(width: 1, height: 28, color: AppColors.borderSubtle),
-                    Expanded(
-                      child: _miniStat('Collections', '${_myCollections.length}', AppColors.success),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 2. Segmented Tab Selector
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(AppRadius.inner),
-            ),
-            padding: const EdgeInsets.all(4),
-            child: TabBar(
-              controller: _tabController,
-              indicator: BoxDecoration(
-                color: AppColors.surface,
-                borderRadius: BorderRadius.circular(AppRadius.inner - 2),
-                boxShadow: AppShadows.card,
-              ),
-              indicatorSize: TabBarIndicatorSize.tab,
-              dividerColor: Colors.transparent,
-              labelColor: AppColors.textPrimary,
-              unselectedLabelColor: AppColors.textMuted,
-              labelStyle: AppText.bodyBold,
-              unselectedLabelStyle: AppText.body,
-              tabs: [
-                Tab(text: 'Store Inspections (${_myStores.length})'),
-                Tab(text: 'Logistics Tasks (${_myDrops.length + _myCollections.length})'),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // 3. Tab Content Area
-          if (_isLoading)
-            const AppSkeletonList(count: 3)
-          else
-            AnimatedBuilder(
-              animation: _tabController,
-              builder: (context, _) {
-                if (_tabController.index == 0) {
-                  return _buildStoresTab();
-                } else {
-                  return _buildLogisticsTab();
-                }
-              },
-            ),
+  Future<bool> _confirmDialog({
+    required String title,
+    required String body,
+    required String confirmLabel,
+  }) async {
+    final res = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(confirmLabel)),
         ],
+      ),
+    );
+    return res == true;
+  }
+
+  void _showSnack(String msg, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        backgroundColor: isError ? context.tokens.danger : context.tokens.inkPrimary,
+        content: Text(
+          msg,
+          style: AppText.bodySmall.copyWith(
+            color: isError ? Colors.white : context.tokens.onInkPrimary,
+          ),
+        ),
       ),
     );
   }
 
-  Widget _miniStat(String label, String value, Color color) {
-    return Column(
-      children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: AppText.titleLarge.copyWith(color: color),
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+
+    return AppScreenScaffold(
+      title: 'Field Hub',
+      subtitle: DateFormat('EEE, d MMM').format(DateTime.now()),
+      onRefresh: _loadSupervisorData,
+      actions: [
+        const OperatorHeaderButton(),
+        IconButton(
+          icon: Icon(Icons.logout_rounded, size: 20, color: t.textSecondary),
+          tooltip: 'Sign out',
+          onPressed: () => confirmAndSignOut(context),
+        ),
+      ],
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AppCard(
+                  child: Row(
+                    children: [
+                      InitialsAvatar(name: widget.supervisor.name, size: 42),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.supervisor.name,
+                              style: AppText.title.copyWith(color: t.textPrimary),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              formatRoleLabel(widget.supervisor.role),
+                              style: AppText.caption.copyWith(color: t.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const StatusBadge(
+                        label: 'On duty',
+                        variant: StatusVariant.success,
+                        showDot: true,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                KpiStrip(
+                  items: [
+                    KpiStripItem(label: 'My stores', value: '${_myStores.length}'),
+                    KpiStripItem(
+                      label: 'Drops due',
+                      value: '${_myDrops.where((d) => d.status != 'DELIVERED').length}',
+                      valueColor: _myDrops.any((d) => d.status != 'DELIVERED') ? t.warning : t.textPrimary,
+                    ),
+                    KpiStripItem(
+                      label: 'Collections',
+                      value: '${_myCollections.where((c) => c.status != 'COLLECTED').length}',
+                      valueColor:
+                          _myCollections.any((c) => c.status != 'COLLECTED') ? t.accent : t.textPrimary,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TabBar(
+                  controller: _tabController,
+                  tabs: [
+                    Tab(text: 'Inspections (${_myStores.length})'),
+                    Tab(text: 'Logistics (${_myDrops.length + _myCollections.length})'),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 2),
-        Text(
-          label.toUpperCase(),
-          style: AppText.micro.copyWith(color: AppColors.textMuted),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        if (_isLoading)
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 3))
+        else if (_loadError != null)
+          SliverToBoxAdapter(
+            child: EmptyState.error(
+              message: _loadError!,
+              onRetry: _loadSupervisorData,
+            ),
+          )
+        else if (_tabController.index == 0)
+          ..._buildStoresSlivers(t)
+        else
+          SliverToBoxAdapter(child: _buildLogisticsTab(t)),
       ],
     );
   }
 
-  Widget _buildStoresTab() {
+  List<Widget> _buildStoresSlivers(AppTokens t) {
     if (_myStores.isEmpty) {
-      return const EmptyState(
-        icon: Icons.storefront_outlined,
-        title: 'No stores assigned today',
-        description: 'All current shift store inspections are completed or unassigned.',
-      );
+      return const [
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.storefront_outlined,
+            title: 'No stores assigned today',
+            description: 'Assigned inspections will appear here once scheduled.',
+          ),
+        ),
+      ];
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SectionHeader(
-          icon: Icons.checklist_rounded,
-          iconColor: AppColors.purple,
-          microLabel: 'Field Queue',
-          title: 'Store Audit & Stand Queue',
-          trailing: StatusBadge(
-            label: '${_myStores.length} Stores',
-            variant: StatusVariant.purple,
-          ),
-        ),
-        ListView.separated(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _myStores.length,
-          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.itemGap),
-          itemBuilder: (ctx, i) => _buildSupervisorStoreCard(_myStores[i]),
-        ),
-      ],
-    );
+    return [
+      SliverList.separated(
+        itemCount: _myStores.length,
+        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+        itemBuilder: (ctx, i) => _buildSupervisorStoreCard(_myStores[i], t),
+      ),
+    ];
   }
 
-  Widget _buildLogisticsTab() {
+  Widget _buildLogisticsTab(AppTokens t) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Drops Section
         SectionHeader(
-          icon: Icons.local_shipping_rounded,
-          iconColor: AppColors.warning,
-          microLabel: 'Morning Dispatch',
-          title: 'POSM Drop-offs',
-          trailing: StatusBadge(
-            label: '${_myDrops.length} Due',
-            variant: StatusVariant.warning,
-          ),
+          title: 'POSM drop-offs',
+          subtitle: '${_myDrops.length} scheduled today',
+          bottomGap: 8,
         ),
         if (_myDrops.isEmpty)
           AppCard.flat(
-            child: Row(
-              children: [
-                const IconBox(icon: Icons.check_circle_rounded, color: AppColors.success, isCompact: true),
-                const SizedBox(width: AppSpacing.sm),
-                Text('All morning drops completed!', style: AppText.bodyBold.copyWith(color: AppColors.success)),
-              ],
+            child: Text(
+              'No drop-offs assigned today.',
+              style: AppText.bodySmall.copyWith(color: t.textSecondary),
             ),
           )
         else
           ..._myDrops.map((drop) {
             final isDelivered = drop.status == 'DELIVERED';
+            final isPending = _pendingDropIds.contains(drop.id);
             return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.itemGap),
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: AppCard(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const IconBox(icon: Icons.local_shipping_rounded, color: AppColors.warning, isCompact: true),
-                        const SizedBox(width: AppSpacing.sm + 2),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(drop.storeName, style: AppText.bodyBold, maxLines: 2, overflow: TextOverflow.ellipsis),
-                              Text('Project: ${drop.projectName} • Date: ${drop.scheduledDate}', style: AppText.caption),
+                              Text(
+                                drop.storeName,
+                                style: AppText.title.copyWith(color: t.textPrimary),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${drop.projectName} · ${drop.scheduledDate}',
+                                style: AppText.caption.copyWith(color: t.textMuted),
+                              ),
                             ],
                           ),
                         ),
-                        StatusBadge(
-                          label: drop.status,
-                          variant: isDelivered ? StatusVariant.success : StatusVariant.warning,
-                          showDot: true,
-                        ),
+                        const SizedBox(width: 8),
+                        StatusBadge.fromStatus(drop.status),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    AppCard.flat(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(
-                        'Manifest: ${drop.itemsManifest.isNotEmpty ? drop.itemsManifest : "Standard POP Display Stand"}',
-                        style: AppText.caption,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      drop.itemsManifest.isNotEmpty
+                          ? drop.itemsManifest
+                          : 'Standard display stand',
+                      style: AppText.bodySmall.copyWith(color: t.textSecondary),
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (!isDelivered)
+                    if (!isDelivered) ...[
+                      const SizedBox(height: 12),
                       AppButton(
-                        label: 'Confirm Drop Delivery',
-                        icon: Icons.check_circle_rounded,
-                        height: 36,
-                        onPressed: () => _markDropDelivered(drop),
+                        label: isPending ? 'Updating...' : 'Confirm delivery',
+                        icon: Icons.check_circle_outline_rounded,
+                        loading: isPending,
+                        onPressed: isPending ? null : () => _confirmMarkDropDelivered(drop),
                       ),
+                    ],
                   ],
                 ),
               ),
             );
           }),
         const SizedBox(height: AppSpacing.sectionGap),
-
-        // Collections Section
         SectionHeader(
-          icon: Icons.repeat_rounded,
-          iconColor: AppColors.accent,
-          microLabel: 'Evening Retrieval',
-          title: 'Stand Collections',
-          trailing: StatusBadge(
-            label: '${_myCollections.length} Pending',
-            variant: StatusVariant.info,
-          ),
+          title: 'Stand collections',
+          subtitle: '${_myCollections.length} scheduled today',
+          bottomGap: 8,
         ),
         if (_myCollections.isEmpty)
           AppCard.flat(
-            child: Row(
-              children: [
-                const IconBox(icon: Icons.check_circle_rounded, color: AppColors.success, isCompact: true),
-                const SizedBox(width: AppSpacing.sm),
-                Text('All collections retrieved!', style: AppText.bodyBold.copyWith(color: AppColors.success)),
-              ],
+            child: Text(
+              'No collections assigned today.',
+              style: AppText.bodySmall.copyWith(color: t.textSecondary),
             ),
           )
         else
           ..._myCollections.map((col) {
             final isCollected = col.status == 'COLLECTED';
+            final isPending = _pendingCollectionIds.contains(col.id);
             return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.itemGap),
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: AppCard(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const IconBox(icon: Icons.repeat_rounded, color: AppColors.accent, isCompact: true),
-                        const SizedBox(width: AppSpacing.sm + 2),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(col.storeName, style: AppText.bodyBold, maxLines: 2, overflow: TextOverflow.ellipsis),
-                              Text('Project: ${col.projectName} • Date: ${col.scheduledDate}', style: AppText.caption),
+                              Text(
+                                col.storeName,
+                                style: AppText.title.copyWith(color: t.textPrimary),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${col.projectName} · ${col.scheduledDate}',
+                                style: AppText.caption.copyWith(color: t.textMuted),
+                              ),
                             ],
                           ),
                         ),
-                        StatusBadge(
-                          label: col.status,
-                          variant: isCollected ? StatusVariant.success : StatusVariant.info,
-                          showDot: true,
-                        ),
+                        const SizedBox(width: 8),
+                        StatusBadge.fromStatus(col.status),
                       ],
                     ),
-                    const SizedBox(height: AppSpacing.sm),
-                    if (!isCollected)
-                      AppButton(
-                        label: 'Confirm Stand Retrieval',
-                        icon: Icons.check_circle_rounded,
-                        height: 36,
-                        onPressed: () => _markCollectionComplete(col),
+                    if (col.itemsToCollect.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        col.itemsToCollect,
+                        style: AppText.bodySmall.copyWith(color: t.textSecondary),
                       ),
+                    ],
+                    if (!isCollected) ...[
+                      const SizedBox(height: 12),
+                      AppButton(
+                        label: isPending ? 'Updating...' : 'Confirm retrieval',
+                        icon: Icons.check_circle_outline_rounded,
+                        loading: isPending,
+                        onPressed: isPending ? null : () => _confirmMarkCollectionComplete(col),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -488,159 +506,116 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen> with SingleTi
     );
   }
 
-  Widget _buildSupervisorStoreCard(LiveStoreHub store) {
+  Widget _buildSupervisorStoreCard(LiveStoreHub store, AppTokens t) {
     return AppCard(
+      padding: EdgeInsets.zero,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              InitialsAvatar(name: store.retailer, size: 36),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      store.storeName,
-                      style: AppText.bodyBold,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            store.retailer,
-                            style: AppText.caption.copyWith(fontWeight: FontWeight.w700),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text('•', style: AppText.caption),
-                        const SizedBox(width: 4),
-                        Text(store.emirate, style: AppText.caption),
-                      ],
-                    ),
-                  ],
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 6, 8),
+            child: Row(
+              children: [
+                InitialsAvatar(name: store.retailer, size: 36),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        store.storeName,
+                        style: AppText.title.copyWith(color: t.textPrimary),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        '${store.retailer} · ${store.emirate}',
+                        style: AppText.caption.copyWith(color: t.textMuted),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              StatusBadge(
-                label: store.emirate,
-                variant: StatusVariant.neutral,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-
-          // Action Toolbar: Camera, WhatsApp, Call
-          Row(
-            children: [
-              Expanded(
-                child: AppButton.secondary(
-                  label: 'Stand Photo',
-                  icon: Icons.camera_alt_rounded,
-                  height: 34,
+                IconButton(
+                  icon: Icon(Icons.camera_alt_outlined, size: 20, color: t.textSecondary),
+                  tooltip: 'Capture stand photo',
                   onPressed: () => _captureStandPhoto(store),
                 ),
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                icon: const Icon(Icons.phone_rounded, size: 18, color: AppColors.success),
-                tooltip: 'Call Store Lead',
-                constraints: const BoxConstraints(),
-                padding: const EdgeInsets.all(8),
-                onPressed: () => _makeCall(store.supervisorPhone),
-              ),
-              const SizedBox(width: 4),
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_rounded, size: 18, color: AppColors.accent),
-                tooltip: 'WhatsApp Store Lead',
-                constraints: const BoxConstraints(),
-                padding: const EdgeInsets.all(8),
-                onPressed: () => _openWhatsApp(store.supervisorPhone),
-              ),
-            ],
+                IconButton(
+                  icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
+                  tooltip: 'Call lead',
+                  onPressed: () => _makeCall(store.supervisorPhone),
+                ),
+                IconButton(
+                  icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: t.success),
+                  tooltip: 'WhatsApp lead',
+                  onPressed: () => _openWhatsApp(store.supervisorPhone),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.sm),
-
-          // Projects & Staff Roster
-          ...store.projects.map((proj) {
-            return AppCard.flat(
-              padding: const EdgeInsets.all(10),
+          for (final proj in store.projects) ...[
+            Divider(height: 1, color: t.borderSubtle),
+            Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 6, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'CAMPAIGN: ${proj.projectName.toUpperCase()}',
-                    style: AppText.micro.copyWith(color: AppColors.accent),
+                    proj.projectName,
+                    style: AppText.label.copyWith(color: t.accent),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 6),
-                  ...proj.promoters.map((p) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: Row(
-                        children: [
-                          const IconBox(
-                            icon: Icons.person_rounded,
-                            color: AppColors.primary,
-                            isCompact: true,
+                  const SizedBox(height: 4),
+                  for (final p in proj.promoters)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                p.promoterName,
+                                style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                '${formatShiftRange(p.startTime, p.endTime)}'
+                                '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
+                                style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  p.promoterName,
-                                  style: AppText.bodySmall.copyWith(fontWeight: FontWeight.w700),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                        ),
+                        AppButton.text(
+                          label: 'Audit',
+                          icon: Icons.star_outline_rounded,
+                          autoWidth: true,
+                          height: 36,
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PromoterAuditPage(
+                                  promoterId: p.promoterId,
+                                  promoterName: p.promoterName,
+                                  promoterPhone: p.promoterPhone,
+                                  storeId: store.storeId,
+                                  storeName: store.storeName,
                                 ),
-                                Text(
-                                  '${p.startTime.substring(0, 5)} – ${p.endTime.substring(0, 5)} • Break: ${p.breakTimings ?? "None"}',
-                                  style: AppText.caption.copyWith(fontFamily: 'monospace'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          AppButton.secondary(
-                            label: 'Audit',
-                            icon: Icons.star_rounded,
-                            height: 30,
-                            autoWidth: true,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => PromoterAuditPage(
-                                    promoterId: p.promoterId,
-                                    promoterName: p.promoterName,
-                                    promoterPhone: p.promoterPhone,
-                                    storeId: store.storeId,
-                                    storeName: store.storeName,
-                                  ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                 ],
               ),
-            );
-          }),
+            ),
+          ],
         ],
       ),
     );

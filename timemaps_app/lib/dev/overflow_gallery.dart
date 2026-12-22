@@ -3,86 +3,63 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
-/// Development & verification gallery for stress-testing components against text overflow
-/// at 320px, 360px, 390px, and 430px widths at 1.0 and 1.3 text scales.
+/// Development gallery for stress-testing Swiss components against overflow
+/// across 320px-840px, Light/Dark modes, 1.0x-1.5x text scale, and RTL.
 class OverflowGalleryScreen extends StatelessWidget {
   const OverflowGalleryScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     if (!kDebugMode) {
-      return const Scaffold(body: Center(child: Text('Debug Only')));
+      return const Scaffold(body: Center(child: Text('Debug only')));
     }
+
+    final t = context.tokens;
 
     return AppScreenScaffold(
       title: 'UI Component Gallery',
-      subtitle: '320px - 430px Responsive Overflow Tests',
+      subtitle: 'Responsive Swiss Warm-Stone Stress Tests',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Section 1: Typography & Badges
-          const SectionHeader(
-            icon: Icons.text_fields_rounded,
-            microLabel: 'Typography & Badges',
-            title: 'Badge Variations & Ellipsis',
-          ),
+          const SectionHeader(title: 'Status badges', bottomGap: 8),
           AppCard(
             child: Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: [
-                const StatusBadge(label: 'Active On Duty', variant: StatusVariant.success, showDot: true),
-                const StatusBadge(label: 'Pending Security Clearance at Dubai Mall', variant: StatusVariant.warning, showDot: true, maxWidth: 180),
-                const StatusBadge(label: 'Expired', variant: StatusVariant.danger, showDot: true),
-                const StatusBadge(label: 'Shift Scheduled', variant: StatusVariant.info),
-                const StatusBadge(label: 'Field Lead', variant: StatusVariant.purple),
+              children: const [
+                StatusBadge(label: 'Active', variant: StatusVariant.success, showDot: true),
+                StatusBadge(
+                  label: 'Pending security clearance at Dubai Mall',
+                  variant: StatusVariant.warning,
+                  showDot: true,
+                  maxWidth: 180,
+                ),
+                StatusBadge(label: 'Rejected', variant: StatusVariant.danger, showDot: true),
+                StatusBadge(label: 'Scheduled', variant: StatusVariant.info),
+                StatusBadge(label: 'Neutral', variant: StatusVariant.neutral),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-
-          // Section 2: KPI Tiles in Responsive Grid
-          const SectionHeader(
-            icon: Icons.grid_view_rounded,
-            microLabel: 'Metrics',
-            title: 'Responsive KPI Tiles',
-          ),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: AppSpacing.itemGap,
-            crossAxisSpacing: AppSpacing.itemGap,
-            childAspectRatio: 1.25,
-            children: const [
-              KpiTile(
-                label: 'Active Promoters',
-                value: '42',
-                icon: Icons.people_outline_rounded,
-                iconColor: AppColors.accent,
-                delta: '+12%',
-                isPositive: true,
-              ),
-              KpiTile(
-                label: 'Supermarket Stores Covered Across Emirates',
-                value: '74',
-                icon: Icons.storefront_rounded,
-                iconColor: AppColors.success,
-              ),
+          const SectionHeader(title: 'KPI strip', bottomGap: 8),
+          KpiStrip(
+            items: [
+              const KpiStripItem(label: 'Stores', value: '74'),
+              const KpiStripItem(label: 'Staff', value: '142'),
+              KpiStripItem(label: 'Drops', value: '6', valueColor: t.warning),
+              KpiStripItem(label: 'Collect', value: '2', valueColor: t.accent, isSelected: true),
             ],
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-
-          // Section 3: Long String Cards
-          const SectionHeader(
-            icon: Icons.business_rounded,
-            microLabel: 'Extreme Strings',
-            title: '40+ Character Store Names',
-          ),
+          const SectionHeader(title: 'Long strings', bottomGap: 8),
           AppCard(
             child: Row(
               children: [
-                const InitialsAvatar(name: 'MARKANDSAVE HYPERMARKET SPS LLC-BR3 AL TALAH', size: 40),
+                const InitialsAvatar(
+                  name: 'MARKANDSAVE HYPERMARKET SPS LLC-BR3 AL TALAH',
+                  size: 38,
+                ),
                 const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
@@ -90,14 +67,14 @@ class OverflowGalleryScreen extends StatelessWidget {
                     children: [
                       Text(
                         'MARKANDSAVE HYPERMARKET SPS LLC-BR3 AL TALAH AJMAN INDUSTRIAL AREA',
-                        style: AppText.bodyBold,
+                        style: AppText.bodyBold.copyWith(color: t.textPrimary),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'Retailer Chain: MarkAndSave • Emirate: Ajman • Zone: North Hub',
-                        style: AppText.caption,
+                        'MarkAndSave · Ajman · North Hub',
+                        style: AppText.caption.copyWith(color: t.textMuted),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -110,34 +87,35 @@ class OverflowGalleryScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-
-          // Section 4: Form System
-          const SectionHeader(
-            icon: Icons.edit_note_rounded,
-            microLabel: 'Input Fields',
-            title: 'Standard Form Inputs',
-          ),
+          const SectionHeader(title: 'Form controls', bottomGap: 8),
           AppCard(
             child: Column(
               children: [
                 const AppTextField(
-                  label: 'Store Location Name',
+                  label: 'Store location name',
                   hint: 'e.g. Lulu Hypermarket Al Barsha',
-                  prefixIcon: Icon(Icons.storefront_rounded, size: 18),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 AppDateField(
-                  label: 'Scheduled Shift Date',
-                  value: DateTime.now(),
+                  label: 'Scheduled shift date',
+                  value: DateTime(2026, 12, 22),
                   onChanged: (_) {},
                 ),
                 const SizedBox(height: AppSpacing.md),
                 SearchableSelectField<String>(
-                  label: 'Promoter Staff',
+                  label: 'Promoter',
                   value: 'Sony Mathew',
                   options: const [
-                    SearchableOption(value: 'Sony Mathew', label: 'Sony Mathew', subtitle: '+971 50 111 2233 • Promoter'),
-                    SearchableOption(value: 'Prachi Sharma', label: 'Prachi Sharma', subtitle: '+971 50 222 3344 • Promoter'),
+                    SearchableOption(
+                      value: 'Sony Mathew',
+                      label: 'Sony Mathew',
+                      subtitle: '+971 50 111 2233 · Promoter',
+                    ),
+                    SearchableOption(
+                      value: 'Prachi Sharma',
+                      label: 'Prachi Sharma',
+                      subtitle: '+971 50 222 3344 · Promoter',
+                    ),
                   ],
                   onChanged: (_) {},
                 ),
@@ -145,31 +123,25 @@ class OverflowGalleryScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-
-          // Section 5: Buttons
-          const SectionHeader(
-            icon: Icons.touch_app_rounded,
-            microLabel: 'Action Triggers',
-            title: 'Buttons & Skeletons',
-          ),
+          const SectionHeader(title: 'Buttons and skeletons', bottomGap: 8),
           Row(
             children: [
               Expanded(
                 child: AppButton.secondary(
-                  label: 'Cancel Action',
+                  label: 'Cancel action',
                   onPressed: () {},
                 ),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: AppButton(
-                  label: 'Save Changes to UAE Database',
+                  label: 'Save changes to UAE database',
                   onPressed: () {},
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           const AppSkeletonList(count: 2),
         ],
       ),
