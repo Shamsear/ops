@@ -15,9 +15,9 @@ class ApiException implements Exception {
 
 class ApiService {
   // Official Live Supabase Cloud Configuration
-  static const String supabaseUrl = 'https://ulpacsvtlkxspncgnuwd.supabase.co';
+  static const String supabaseUrl = 'https://aqebkhbfhvthgtnbjrcf.supabase.co';
   static const String supabaseAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVscGFjc3Z0bGt4c3BuY2dudXdkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTM1NDg2NDQsImV4cCI6MjEwOTEyNDY0NH0.E9LAqzU8HrpZNb3_OZeyNnYZFqid8HQM_oh3X7Mhy6w';
+      'sb_publishable_oARrXj7_KrNT_-8OmmuB3w_xxV_kMZw';
 
   // Base URL for Supabase PostgREST
   static String get baseUrl => '$supabaseUrl/rest/v1';
@@ -45,11 +45,14 @@ class ApiService {
     currentUser = null;
   }
 
-  static Map<String, String> get headers => {
-    'Content-Type': 'application/json',
-    'apikey': supabaseAnonKey,
-    'Authorization': 'Bearer ${authToken ?? supabaseAnonKey}',
-  };
+  static Map<String, String> get headers {
+    final token = authToken ?? supabaseAnonKey;
+    return {
+      'Content-Type': 'application/json',
+      'apikey': supabaseAnonKey,
+      if (token.startsWith('eyJ')) 'Authorization': 'Bearer $token',
+    };
+  }
 
   static Map<String, String> get writeHeaders => {
     ...headers,
@@ -89,8 +92,8 @@ class ApiService {
       rethrow;
     } catch (e) {
       print('Supabase login error: $e');
-      throw const ApiException(
-        'Cannot reach operations server (ulpacsvtlkxspncgnuwd.supabase.co). Check your connection or backend status.',
+      throw ApiException(
+        'Cannot reach operations server (${Uri.parse(supabaseUrl).host}). Check your connection or backend status.',
       );
     }
   }

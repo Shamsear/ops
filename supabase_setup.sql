@@ -1,5 +1,5 @@
 -- TimeMaps Platform: Complete Supabase Migration & Setup
--- Project URL: https://ulpacsvtlkxspncgnuwd.supabase.co
+-- Project URL: https://aqebkhbfhvthgtnbjrcf.supabase.co
 
 -- Drop existing tables to start clean
 DROP TABLE IF EXISTS store_photos CASCADE;
