@@ -371,9 +371,6 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
                         constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadius.sm),
-                          border: Border.all(
-                            color: isFilled ? t.statusBorder(t.warning) : t.borderSubtle,
-                          ),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,

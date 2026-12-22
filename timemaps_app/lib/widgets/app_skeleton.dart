@@ -90,37 +90,36 @@ class AppSkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     return Column(
       children: List.generate(
         count,
         (index) => Padding(
           padding: const EdgeInsets.only(bottom: AppSpacing.itemGap),
           child: AppCard(
-            padding: const EdgeInsets.all(AppSpacing.cardPadCompact),
+            padding: const EdgeInsets.all(AppSpacing.cardPad),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    const AppSkeleton(width: 36, height: 36, borderRadius: AppRadius.sm),
+                    const AppSkeleton(width: 40, height: 40, borderRadius: 12),
                     const SizedBox(width: AppSpacing.md),
                     const Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          AppSkeleton(width: 160, height: 13),
-                          SizedBox(height: 6),
-                          AppSkeleton(width: 110, height: 11),
+                          AppSkeleton(width: 160, height: 14, borderRadius: 6),
+                          SizedBox(height: 7),
+                          AppSkeleton(width: 110, height: 12, borderRadius: 6),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Divider(height: 1, color: t.borderSubtle),
-                const SizedBox(height: 10),
-                const AppSkeleton(width: double.infinity, height: 12),
+                const SizedBox(height: 14),
+                const AppSkeleton(width: double.infinity, height: 12, borderRadius: 6),
+                const SizedBox(height: 8),
+                AppSkeleton(width: 220, height: 12, borderRadius: 6),
               ],
             ),
           ),

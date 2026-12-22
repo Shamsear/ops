@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 
-/// Crisp Swiss filter chip with 34dp visual body inside a 48dp minimum touch target.
+/// Smooth borderless capsule filter chip with >= 48dp touch area.
 class FilterPill extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -29,23 +29,20 @@ class FilterPill extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderRadius: BorderRadius.circular(AppRadius.full),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch, minWidth: AppSpacing.minTouch),
+            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
             child: Center(
               widthFactor: 1.0,
               child: AnimatedContainer(
                 duration: appMotionDuration(context, 160),
                 curve: Curves.easeOutCubic,
-                constraints: const BoxConstraints(minHeight: 34),
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 6),
+                constraints: const BoxConstraints(minHeight: 36),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 7),
                 decoration: BoxDecoration(
                   color: isSelected ? t.inkPrimary : t.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(
-                    color: isSelected ? t.inkPrimary : t.borderSubtle,
-                    width: 1.0,
-                  ),
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                  boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -53,17 +50,15 @@ class FilterPill extends StatelessWidget {
                     Text(
                       label,
                       style: AppText.label.copyWith(
-                        color: isSelected ? t.onInkPrimary : t.textPrimary,
+                        color: isSelected ? t.onInkPrimary : t.textSecondary,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     if (count != null) ...[
                       const SizedBox(width: 6),
                       Text(
                         '$count',
                         style: AppText.mono.copyWith(
-                          fontSize: 11.0,
+                          fontSize: 11.5,
                           color: isSelected ? t.onInkPrimary.withOpacity(0.8) : t.textMuted,
                         ),
                       ),

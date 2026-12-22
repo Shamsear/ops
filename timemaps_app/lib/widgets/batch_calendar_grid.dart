@@ -4,8 +4,7 @@ import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'app_button.dart';
 
-/// Multi-date Swiss calendar grid extracted from CreateSchedulePage.
-/// Supports 44-48dp day tap targets, today ring, peak Thu-Sun indicator, and tabular digits.
+/// Modern borderless multi-date calendar grid with soft tinted peak days and rounded selections.
 class BatchCalendarGrid extends StatelessWidget {
   final DateTime currentMonth;
   final Set<String> selectedDates;
@@ -31,24 +30,20 @@ class BatchCalendarGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final now = DateTime.now();
-    final todayStr = DateFormat('yyyy-MM-dd').format(now);
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     final firstDayOfMonth = DateTime(currentMonth.year, currentMonth.month, 1);
     final daysInMonth = DateTime(currentMonth.year, currentMonth.month + 1, 0).day;
     final startingWeekday = firstDayOfMonth.weekday;
     final totalCells = ((startingWeekday - 1) + daysInMonth <= 35) ? 35 : 42;
-
     const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Month switcher
         Container(
           decoration: BoxDecoration(
             color: t.surfaceSubtle,
             borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: t.borderSubtle),
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -70,9 +65,7 @@ class BatchCalendarGrid extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 10),
-
-        // Weekday labels
+        const SizedBox(height: 12),
         Row(
           children: [
             for (int i = 0; i < weekdays.length; i++)
@@ -81,12 +74,13 @@ class BatchCalendarGrid extends StatelessWidget {
                   children: [
                     Text(
                       weekdays[i],
-                      style: AppText.overline.copyWith(
-                        letterSpacing: 0,
+                      style: AppText.caption.copyWith(
+                        fontSize: 11.5,
                         color: i >= 3 ? t.accent : t.textMuted,
+                        fontWeight: i >= 3 ? FontWeight.w600 : FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Container(
                       width: 4,
                       height: 4,
@@ -101,15 +95,13 @@ class BatchCalendarGrid extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 6),
-
-        // Day cells
         GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           shrinkWrap: true,
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            crossAxisSpacing: 4,
-            mainAxisSpacing: 4,
+            crossAxisSpacing: 5,
+            mainAxisSpacing: 5,
             childAspectRatio: 1.0,
           ),
           itemCount: totalCells,
@@ -132,28 +124,27 @@ class BatchCalendarGrid extends StatelessWidget {
               label: DateFormat('EEEE d MMMM').format(date),
               child: InkWell(
                 onTap: () => onToggleDate(date),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
+                borderRadius: BorderRadius.circular(12),
                 child: AnimatedContainer(
-                  duration: appMotionDuration(context, 120),
+                  duration: appMotionDuration(context, 130),
                   decoration: BoxDecoration(
                     color: isSelected
                         ? t.inkPrimary
-                        : (isPeak ? t.surfaceSubtle : t.surface),
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    border: Border.all(
-                      color: isSelected
-                          ? t.inkPrimary
-                          : (isToday ? t.accent : t.borderSubtle),
-                      width: isSelected || isToday ? 1.5 : 1.0,
-                    ),
+                        : (isPeak ? t.surfaceSubtle : Colors.transparent),
+                    borderRadius: BorderRadius.circular(12),
+                    border: !isSelected && isToday
+                        ? Border.all(color: t.accent, width: 1.5)
+                        : null,
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     '$day',
                     style: AppText.mono.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: isSelected || isToday ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected ? t.onInkPrimary : t.textPrimary,
+                      fontSize: 13.0,
+                      fontWeight: isSelected || isToday ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? t.onInkPrimary
+                          : (isToday ? t.accent : t.textPrimary),
                     ),
                   ),
                 ),
@@ -161,9 +152,7 @@ class BatchCalendarGrid extends StatelessWidget {
             );
           },
         ),
-        const SizedBox(height: 10),
-
-        // Quick-select row
+        const SizedBox(height: 12),
         Wrap(
           spacing: 8,
           runSpacing: 4,

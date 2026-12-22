@@ -512,25 +512,21 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
   }) {
     final t = context.tokens;
     return Material(
-      color: t.surface,
+      color: t.surfaceSubtle,
       borderRadius: BorderRadius.circular(AppRadius.sm),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(AppRadius.sm),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 58),
-          padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            border: Border.all(color: t.borderSubtle),
-          ),
+          constraints: const BoxConstraints(minHeight: 62),
+          padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(label, style: AppText.caption.copyWith(color: t.textMuted)),
               const SizedBox(height: 2),
-              Text(value, style: AppText.mono.copyWith(fontSize: 15, color: t.textPrimary)),
+              Text(value, style: AppText.mono.copyWith(fontSize: 16, fontWeight: FontWeight.w600, color: t.textPrimary)),
             ],
           ),
         ),

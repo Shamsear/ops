@@ -25,31 +25,30 @@ class OperationsMenuPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
+
     return AppScreenScaffold(
       bottomClearance: false,
       leading: const BackButton(),
       title: 'Operations',
       subtitle: 'Dispatch, scheduling, and master data',
-      actions: const [
-        OperatorHeaderButton(),
-      ],
+      actions: const [OperatorHeaderButton()],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeader(
-            title: 'Field logistics',
-            bottomGap: 8,
-          ),
+          const SectionHeader(title: 'Field logistics', bottomGap: 8),
           AppCard.grouped(
             children: [
               _MenuRow(
-                icon: Icons.local_shipping_outlined,
+                icon: Icons.local_shipping_rounded,
+                color: t.warning,
                 title: 'Assign Morning Drop-off',
                 subtitle: 'Schedule stand, rollup, and stock delivery to venue',
                 onTap: () => _open(context, () => const CreateDropPage()),
               ),
               _MenuRow(
                 icon: Icons.repeat_rounded,
+                color: t.accent,
                 title: 'Assign Return Collection',
                 subtitle: 'Retrieve promotional fixtures and excess stock post-campaign',
                 onTap: () => _open(context, () => const CreateCollectionPage()),
@@ -57,26 +56,26 @@ class OperationsMenuPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-          const SectionHeader(
-            title: 'Scheduling and compliance',
-            bottomGap: 8,
-          ),
+          const SectionHeader(title: 'Scheduling & compliance', bottomGap: 8),
           AppCard.grouped(
             children: [
               _MenuRow(
-                icon: Icons.calendar_month_outlined,
+                icon: Icons.calendar_month_rounded,
+                color: t.accent,
                 title: 'Batch Shift Scheduler',
                 subtitle: 'Generate multi-day shifts across UAE stores',
                 onTap: () => _open(context, () => const CreateSchedulePage()),
               ),
               _MenuRow(
-                icon: Icons.badge_outlined,
+                icon: Icons.badge_rounded,
+                color: t.success,
                 title: 'Security Badge & Gate Pass',
                 subtitle: 'Apply for hypermarket security entry permits',
                 onTap: () => _open(context, () => const CreateBadgePage()),
               ),
               _MenuRow(
-                icon: Icons.rate_review_outlined,
+                icon: Icons.star_rounded,
+                color: t.warning,
                 title: 'Promoter Audit Scorecard',
                 subtitle: 'On-site evaluation for grooming, pitch, and hygiene',
                 onTap: () => _open(context, () => const PromoterAuditPage()),
@@ -84,26 +83,26 @@ class OperationsMenuPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sectionGap),
-          const SectionHeader(
-            title: 'Master data',
-            bottomGap: 8,
-          ),
+          const SectionHeader(title: 'Master data', bottomGap: 8),
           AppCard.grouped(
             children: [
               _MenuRow(
-                icon: Icons.campaign_outlined,
+                icon: Icons.campaign_rounded,
+                color: t.danger,
                 title: 'New Campaign Project',
                 subtitle: 'Create a brand roadshow or activation',
                 onTap: () => _open(context, () => const CreateProjectPage()),
               ),
               _MenuRow(
-                icon: Icons.storefront_outlined,
+                icon: Icons.storefront_rounded,
+                color: t.success,
                 title: 'New Store Location',
                 subtitle: 'Register a hypermarket branch with customer code',
                 onTap: () => _open(context, () => const CreateStorePage()),
               ),
               _MenuRow(
-                icon: Icons.person_add_outlined,
+                icon: Icons.person_add_rounded,
+                color: t.textPrimary,
                 title: 'Register Field Promoter',
                 subtitle: 'Add promoter identity, phone, and nationality',
                 onTap: () => _open(context, () => const CreatePromoterPage()),
@@ -118,12 +117,14 @@ class OperationsMenuPage extends StatelessWidget {
 
 class _MenuRow extends StatelessWidget {
   final IconData icon;
+  final Color color;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
 
   const _MenuRow({
     required this.icon,
+    required this.color,
     required this.title,
     required this.subtitle,
     required this.onTap,
@@ -135,11 +136,11 @@ class _MenuRow extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       child: Container(
-        constraints: const BoxConstraints(minHeight: 60),
+        constraints: const BoxConstraints(minHeight: 64),
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: t.textSecondary),
+            IconBox(icon: icon, color: color, size: 38, iconSize: 19),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -149,17 +150,19 @@ class _MenuRow extends StatelessWidget {
                   Text(
                     title,
                     style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                    softWrap: true,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: AppText.caption.copyWith(color: t.textMuted),
+                    softWrap: true,
                   ),
                 ],
               ),
             ),
             const SizedBox(width: 8),
-            Icon(Icons.chevron_right_rounded, color: t.borderStrong, size: 20),
+            Icon(Icons.chevron_right_rounded, color: t.textMuted, size: 20),
           ],
         ),
       ),

@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-enum AppButtonVariant { primary, secondary, destructive, text }
-
-/// Flat Swiss button with >= 48dp touch target and ellipsis (never FittedBox shrinking).
+/// Modern borderless button with smooth 12px radius, soft tonal variants,
+/// >= 48dp touch area, and clean text wrapping/sizing (never clips normal labels).
 class AppButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
@@ -69,7 +68,6 @@ class AppButton extends StatelessWidget {
     final t = context.tokens;
     Color bg;
     Color fg;
-    BorderSide border = BorderSide.none;
 
     switch (variant) {
       case AppButtonVariant.primary:
@@ -77,14 +75,12 @@ class AppButton extends StatelessWidget {
         fg = t.onInkPrimary;
         break;
       case AppButtonVariant.secondary:
-        bg = t.surface;
+        bg = t.surfaceSubtle;
         fg = t.textPrimary;
-        border = BorderSide(color: t.borderSubtle, width: 1.0);
         break;
       case AppButtonVariant.destructive:
         bg = t.dangerSoft;
         fg = t.danger;
-        border = BorderSide(color: t.statusBorder(t.danger), width: 1.0);
         break;
       case AppButtonVariant.text:
         bg = Colors.transparent;
@@ -95,18 +91,15 @@ class AppButton extends StatelessWidget {
     if (onPressed == null && !loading) {
       bg = variant == AppButtonVariant.text ? Colors.transparent : t.surfaceSubtle;
       fg = t.textMuted;
-      border = variant == AppButtonVariant.secondary
-          ? BorderSide(color: t.borderSubtle, width: 1.0)
-          : BorderSide.none;
     }
 
     final isCompact = height < 44.0;
     final effectivePadding = padding ??
         (isCompact
-            ? const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 0)
-            : const EdgeInsetsDirectional.symmetric(horizontal: 16, vertical: 0));
+            ? const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 6)
+            : const EdgeInsetsDirectional.symmetric(horizontal: 18, vertical: 10));
     final iconSize = isCompact ? 16.0 : 18.0;
-    final iconGap = isCompact ? 6.0 : AppSpacing.sm;
+    final iconGap = isCompact ? 6.0 : 8.0;
     final textStyle = (isCompact
             ? AppText.label.copyWith(fontSize: 12.5)
             : AppText.bodyBold)
@@ -115,8 +108,8 @@ class AppButton extends StatelessWidget {
     final labelWidget = Text(
       label,
       style: textStyle,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
+      softWrap: true,
+      maxLines: 2,
       textAlign: TextAlign.center,
     );
 
@@ -143,13 +136,12 @@ class AppButton extends StatelessWidget {
         ? null
         : (width ?? (variant == AppButtonVariant.text ? null : double.infinity));
 
-    final buttonVisual = Container(
+    final visual = Container(
       width: effectiveWidth,
       constraints: BoxConstraints(minHeight: height),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: border != BorderSide.none ? Border.fromBorderSide(border) : null,
       ),
       padding: effectivePadding,
       alignment: autoWidth ? null : Alignment.center,
@@ -166,10 +158,12 @@ class AppButton extends StatelessWidget {
           child: Center(
             widthFactor: effectiveWidth == null ? 1.0 : null,
             heightFactor: 1.0,
-            child: buttonVisual,
+            child: visual,
           ),
         ),
       ),
     );
   }
 }
+
+enum AppButtonVariant { primary, secondary, destructive, text }

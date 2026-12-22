@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
 
 // =============================================================================
-// 1. SWISS WARM-STONE DESIGN TOKENS (Matched to server/public/index.html)
+// 1. MODERN MINIMALIST DESIGN TOKENS
+// Crisp cool-neutral canvas, borderless pure-white elevated cards,
+// soft capsule pills, Plus Jakarta Sans typography, single Cobalt accent.
 // =============================================================================
 
 @immutable
@@ -29,6 +31,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color warningSoft;
   final Color danger;
   final Color dangerSoft;
+  final List<BoxShadow> cardShadow;
+  final List<BoxShadow> navShadow;
 
   const AppTokens({
     required this.canvas,
@@ -51,9 +55,11 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.warningSoft,
     required this.danger,
     required this.dangerSoft,
+    required this.cardShadow,
+    required this.navShadow,
   });
 
-  Color statusBorder(Color foreground) => foreground.withOpacity(0.22);
+  Color statusBorder(Color foreground) => foreground.withOpacity(0.16);
 
   @override
   AppTokens copyWith({
@@ -77,6 +83,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? warningSoft,
     Color? danger,
     Color? dangerSoft,
+    List<BoxShadow>? cardShadow,
+    List<BoxShadow>? navShadow,
   }) =>
       AppTokens(
         canvas: canvas ?? this.canvas,
@@ -99,6 +107,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
         warningSoft: warningSoft ?? this.warningSoft,
         danger: danger ?? this.danger,
         dangerSoft: dangerSoft ?? this.dangerSoft,
+        cardShadow: cardShadow ?? this.cardShadow,
+        navShadow: navShadow ?? this.navShadow,
       );
 
   @override
@@ -125,6 +135,8 @@ class AppTokens extends ThemeExtension<AppTokens> {
       warningSoft: Color.lerp(warningSoft, other.warningSoft, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       dangerSoft: Color.lerp(dangerSoft, other.dangerSoft, t)!,
+      cardShadow: t < 0.5 ? cardShadow : other.cardShadow,
+      navShadow: t < 0.5 ? navShadow : other.navShadow,
     );
   }
 }
@@ -133,22 +145,22 @@ extension AppTokensContext on BuildContext {
   AppTokens get tokens => Theme.of(this).extension<AppTokens>() ?? AppTheme.lightTokens;
 }
 
-/// Static light aliases (for legacy callers transitioning to `context.tokens`).
+/// Static light aliases (kept for compatibility).
 abstract final class AppColors {
-  static const Color canvas = Color(0xFFF9F9F8);
+  static const Color canvas = Color(0xFFF4F5F7);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color surfaceMuted = Color(0xFFF3F3F1);
-  static const Color borderSubtle = Color(0xFFE4E4DF);
-  static const Color borderStrong = Color(0xFFD1D1C8);
+  static const Color surfaceMuted = Color(0xFFF0F2F5);
+  static const Color borderSubtle = Color(0xFFECEEF2);
+  static const Color borderStrong = Color(0xFFD1D5DB);
 
-  static const Color textPrimary = Color(0xFF1A1A17);
-  static const Color textSecondary = Color(0xFF525248);
-  static const Color textMuted = Color(0xFF68685E);
+  static const Color textPrimary = Color(0xFF0F172A);
+  static const Color textSecondary = Color(0xFF475569);
+  static const Color textMuted = Color(0xFF5A6577);
 
-  static const Color primary = Color(0xFF1A1A17);
-  static const Color primarySoft = Color(0xFFF3F3F1);
+  static const Color primary = Color(0xFF0F172A);
+  static const Color primarySoft = Color(0xFFF0F2F5);
 
-  static const Color accent = Color(0xFF1E40AF);
+  static const Color accent = Color(0xFF2563EB);
   static const Color accentSoft = Color(0xFFEFF6FF);
 
   static const Color success = Color(0xFF047857);
@@ -160,53 +172,52 @@ abstract final class AppColors {
   static const Color danger = Color(0xFFB91C1C);
   static const Color dangerSoft = Color(0xFFFEF2F2);
 
-  // Neutral alias kept for backwards compatibility (replaces decorative purple).
-  static const Color purple = Color(0xFF525248);
-  static const Color purpleSoft = Color(0xFFF3F3F1);
+  static const Color purple = Color(0xFF475569);
+  static const Color purpleSoft = Color(0xFFF0F2F5);
 
-  static Color statusBorder(Color foreground) => foreground.withOpacity(0.22);
-
+  static Color statusBorder(Color foreground) => foreground.withOpacity(0.16);
   static (Color, Color) retailerColors(String chain) => (surfaceMuted, textSecondary);
 }
 
 // =============================================================================
-// 2. TYPOGRAPHY (IBM Plex Sans + JetBrains Mono, 11sp Hard Floor)
+// 2. TYPOGRAPHY (Plus Jakarta Sans + tabular numerals, 11.5sp floor)
 // =============================================================================
 
 abstract final class AppText {
-  static const String sansFamily = 'IBMPlexSans';
-  static const String monoFamily = 'JetBrainsMono';
+  static const String sansFamily = 'PlusJakartaSans';
+  static const String monoFamily = 'PlusJakartaSans';
 
   static const TextStyle display = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 22.0,
+    fontSize: 24.0,
     fontWeight: FontWeight.w700,
-    letterSpacing: -0.4,
-    height: 1.2,
+    letterSpacing: -0.5,
+    height: 1.18,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   static const TextStyle titleLarge = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 18.0,
-    fontWeight: FontWeight.w600,
-    letterSpacing: -0.2,
-    height: 1.25,
+    fontSize: 20.0,
+    fontWeight: FontWeight.w700,
+    letterSpacing: -0.35,
+    height: 1.22,
   );
 
   static const TextStyle title = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 15.0,
+    fontSize: 15.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: -0.1,
-    height: 1.3,
+    letterSpacing: -0.2,
+    height: 1.32,
   );
 
   static const TextStyle bodyBold = TextStyle(
     fontFamily: sansFamily,
     fontSize: 14.0,
     fontWeight: FontWeight.w600,
-    height: 1.4,
+    letterSpacing: -0.1,
+    height: 1.38,
   );
 
   static const TextStyle body = TextStyle(
@@ -220,47 +231,47 @@ abstract final class AppText {
     fontFamily: sansFamily,
     fontSize: 13.0,
     fontWeight: FontWeight.w400,
-    height: 1.4,
+    height: 1.42,
   );
 
   static const TextStyle label = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 12.0,
+    fontSize: 12.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.1,
+    letterSpacing: -0.05,
     height: 1.25,
   );
 
   static const TextStyle caption = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 11.5,
+    fontSize: 12.0,
     fontWeight: FontWeight.w500,
-    height: 1.3,
+    height: 1.35,
   );
 
   static const TextStyle overline = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 11.0,
+    fontSize: 11.5,
     fontWeight: FontWeight.w600,
-    letterSpacing: 0.6,
-    height: 1.2,
+    letterSpacing: 0.1,
+    height: 1.25,
   );
 
-  // Alias kept briefly for smooth migration (now honors 11sp floor).
   static const TextStyle micro = overline;
 
+  /// Clean modern tabular numeric style (replaces harsh 90s monospace on cards).
   static const TextStyle mono = TextStyle(
-    fontFamily: monoFamily,
-    fontSize: 12.0,
+    fontFamily: sansFamily,
+    fontSize: 12.5,
     fontWeight: FontWeight.w500,
-    letterSpacing: -0.1,
+    letterSpacing: -0.05,
     height: 1.3,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 }
 
 // =============================================================================
-// 3. SPACING, RADIUS & ELEVATION
+// 3. SPACING & MODERN SOFT GEOMETRY
 // =============================================================================
 
 abstract final class AppSpacing {
@@ -273,32 +284,50 @@ abstract final class AppSpacing {
 
   static const double screenH = 16.0;
   static const double screenHExpanded = 24.0;
-  static const double cardPadCompact = 12.0;
+  static const double cardPadCompact = 14.0;
   static const double cardPad = 16.0;
-  static const double sectionGap = 20.0;
-  static const double itemGap = 8.0;
+  static const double sectionGap = 22.0;
+  static const double itemGap = 12.0;
   static const double minTouch = 48.0;
-  static const double navClearance = 80.0;
+  static const double navClearance = 84.0;
 }
 
 abstract final class AppRadius {
-  static const double xs = 4.0;
-  static const double sm = 6.0;
-  static const double md = 10.0;
-  static const double lg = 16.0;
+  static const double xs = 8.0;
+  static const double sm = 12.0;
+  static const double md = 18.0;
+  static const double lg = 24.0;
+  static const double full = 999.0;
 
-  // Aliases mapped strictly to Swiss geometry.
   static const double card = md;
   static const double inner = sm;
   static const double input = sm;
   static const double iconBox = sm;
-  static const double pill = xs;
+  static const double pill = full;
   static const double sheet = lg;
 }
 
 abstract final class AppShadows {
-  static const List<BoxShadow> card = <BoxShadow>[];
-  static const List<BoxShadow> raised = <BoxShadow>[];
+  static const List<BoxShadow> card = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x0A0F172A),
+      blurRadius: 16,
+      spreadRadius: -2,
+      offset: Offset(0, 4),
+    ),
+    BoxShadow(
+      color: Color(0x050F172A),
+      blurRadius: 4,
+      offset: Offset(0, 1),
+    ),
+  ];
+  static const List<BoxShadow> raised = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x0E0F172A),
+      blurRadius: 20,
+      offset: Offset(0, -4),
+    ),
+  ];
 }
 
 // =============================================================================
@@ -307,18 +336,18 @@ abstract final class AppShadows {
 
 class AppTheme {
   static const AppTokens lightTokens = AppTokens(
-    canvas: Color(0xFFF9F9F8),
+    canvas: Color(0xFFF4F5F7),
     surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFF3F3F1),
-    surfacePressed: Color(0xFFEDEDE9),
-    borderSubtle: Color(0xFFE4E4DF),
-    borderStrong: Color(0xFFD1D1C8),
-    textPrimary: Color(0xFF1A1A17),
-    textSecondary: Color(0xFF525248),
-    textMuted: Color(0xFF68685E),
-    inkPrimary: Color(0xFF1A1A17),
+    surfaceSubtle: Color(0xFFF0F2F5),
+    surfacePressed: Color(0xFFE5E8EE),
+    borderSubtle: Color(0xFFECEEF2),
+    borderStrong: Color(0xFFD1D5DB),
+    textPrimary: Color(0xFF0F172A),
+    textSecondary: Color(0xFF475569),
+    textMuted: Color(0xFF5A6577),
+    inkPrimary: Color(0xFF0F172A),
     onInkPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFF1E40AF),
+    accent: Color(0xFF2563EB),
     onAccent: Color(0xFFFFFFFF),
     accentSoft: Color(0xFFEFF6FF),
     success: Color(0xFF047857),
@@ -327,22 +356,24 @@ class AppTheme {
     warningSoft: Color(0xFFFFFBEB),
     danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEF2F2),
+    cardShadow: AppShadows.card,
+    navShadow: AppShadows.raised,
   );
 
   static const AppTokens darkTokens = AppTokens(
-    canvas: Color(0xFF11110F),
-    surface: Color(0xFF1A1A17),
-    surfaceSubtle: Color(0xFF242420),
-    surfacePressed: Color(0xFF2D2D28),
-    borderSubtle: Color(0xFF2D2D28),
-    borderStrong: Color(0xFF45453E),
-    textPrimary: Color(0xFFF4F4F0),
-    textSecondary: Color(0xFFC4C4BA),
-    textMuted: Color(0xFF9B9B90),
-    inkPrimary: Color(0xFFF4F4F0),
-    onInkPrimary: Color(0xFF11110F),
-    accent: Color(0xFF93C5FD),
-    onAccent: Color(0xFF0F172A),
+    canvas: Color(0xFF09090B),
+    surface: Color(0xFF141418),
+    surfaceSubtle: Color(0xFF1E1E24),
+    surfacePressed: Color(0xFF27272F),
+    borderSubtle: Color(0xFF23232A),
+    borderStrong: Color(0xFF3F3F4A),
+    textPrimary: Color(0xFFF4F4F5),
+    textSecondary: Color(0xFFB0B0BA),
+    textMuted: Color(0xFF8E8E99),
+    inkPrimary: Color(0xFFF8FAFC),
+    onInkPrimary: Color(0xFF09090B),
+    accent: Color(0xFF60A5FA),
+    onAccent: Color(0xFF09090B),
     accentSoft: Color(0xFF172554),
     success: Color(0xFF6EE7B7),
     successSoft: Color(0xFF06281E),
@@ -350,64 +381,9 @@ class AppTheme {
     warningSoft: Color(0xFF2E1F05),
     danger: Color(0xFFFCA5A5),
     dangerSoft: Color(0xFF331111),
+    cardShadow: <BoxShadow>[],
+    navShadow: <BoxShadow>[],
   );
-
-  // Backwards-compatible aliases
-  static const Color canvasBg = AppColors.canvas;
-  static const Color bgLight = AppColors.canvas;
-  static const Color surfaceWhite = AppColors.surface;
-  static const Color cardBg = AppColors.surface;
-  static const Color surfaceSubtle = AppColors.surfaceMuted;
-  static const Color borderSubtle = AppColors.borderSubtle;
-  static const Color borderStrong = AppColors.borderStrong;
-  static const Color surfaceMuted = AppColors.surfaceMuted;
-  static const Color primary = AppColors.primary;
-  static const Color primaryDark = AppColors.primary;
-  static const Color primaryLight = Color(0xFF292923);
-  static const Color primarySlate = Color(0xFF3D3D35);
-  static const Color accent = AppColors.accent;
-  static const Color accentHover = Color(0xFF1E3A8A);
-  static const Color accentGlow = Color(0xFF60A5FA);
-  static const Color accentIndigo = AppColors.accent;
-  static const Color accentTeal = AppColors.success;
-  static const Color success = AppColors.success;
-  static const Color successBg = AppColors.successSoft;
-  static const Color successBorder = Color(0xFFA7F3D0);
-  static const Color successText = AppColors.success;
-  static const Color warning = AppColors.warning;
-  static const Color warningBg = AppColors.warningSoft;
-  static const Color warningBorder = Color(0xFFFDE68A);
-  static const Color warningText = AppColors.warning;
-  static const Color danger = AppColors.danger;
-  static const Color dangerBg = AppColors.dangerSoft;
-  static const Color dangerBorder = Color(0xFFFECACA);
-  static const Color dangerText = AppColors.danger;
-  static const Color info = AppColors.accent;
-  static const Color infoBg = AppColors.accentSoft;
-  static const Color infoBorder = Color(0xFFBFDBFE);
-  static const Color infoText = AppColors.accent;
-  static const Color purple = AppColors.purple;
-  static const Color purpleBg = AppColors.purpleSoft;
-  static const Color purpleBorder = AppColors.borderSubtle;
-  static const Color purpleText = AppColors.textSecondary;
-  static const Color accentEmerald = AppColors.success;
-  static const Color accentAmber = AppColors.warning;
-  static const Color accentRose = AppColors.danger;
-  static const Color textMain = AppColors.textPrimary;
-  static const Color textSecondary = AppColors.textSecondary;
-  static const Color textMuted = AppColors.textMuted;
-  static const Color textLight = AppColors.textMuted;
-  static const Color textInverse = Colors.white;
-  static const double radiusSmall = AppRadius.sm;
-  static const double radiusMedium = AppRadius.md;
-  static const double radiusLarge = AppRadius.md;
-  static const double radiusExtraLarge = AppRadius.lg;
-  static const double radiusPill = AppRadius.xs;
-  static List<BoxShadow> get cardShadow => const <BoxShadow>[];
-  static List<BoxShadow> get elevatedShadow => const <BoxShadow>[];
-  static List<BoxShadow> get floatingShadow => const <BoxShadow>[];
-  static List<BoxShadow> get glassShadow => const <BoxShadow>[];
-  static const TextStyle monoStyle = AppText.mono;
 
   static ThemeData get lightTheme => _buildTheme(Brightness.light, lightTokens);
   static ThemeData get darkTheme => _buildTheme(Brightness.dark, darkTokens);
@@ -429,7 +405,7 @@ class AppTheme {
         secondaryContainer: t.accentSoft,
         onSecondaryContainer: t.accent,
         error: t.danger,
-        onError: isDark ? const Color(0xFF11110F) : Colors.white,
+        onError: isDark ? const Color(0xFF09090B) : Colors.white,
         surface: t.surface,
         onSurface: t.textPrimary,
         onSurfaceVariant: t.textSecondary,
@@ -484,7 +460,6 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(color: t.borderSubtle, width: 1.0),
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -493,17 +468,16 @@ class AppTheme {
         space: 1.0,
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 64,
+        height: 68,
         elevation: 0,
         backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
         indicatorColor: t.accentSoft,
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
+        indicatorShape: const StadiumBorder(),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return AppText.caption.copyWith(
+            fontSize: 11.5,
             fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
             color: selected ? t.accent : t.textMuted,
           );
@@ -511,7 +485,7 @@ class AppTheme {
         iconTheme: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return IconThemeData(
-            size: 21,
+            size: 22,
             color: selected ? t.accent : t.textMuted,
           );
         }),
@@ -519,9 +493,7 @@ class AppTheme {
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: t.surface,
         indicatorColor: t.accentSoft,
-        indicatorShape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
+        indicatorShape: const StadiumBorder(),
         selectedIconTheme: IconThemeData(color: t.accent, size: 22),
         unselectedIconTheme: IconThemeData(color: t.textMuted, size: 22),
         selectedLabelTextStyle: AppText.caption.copyWith(
@@ -533,29 +505,37 @@ class AppTheme {
       tabBarTheme: TabBarTheme(
         labelColor: t.textPrimary,
         unselectedLabelColor: t.textMuted,
-        labelStyle: AppText.bodyBold,
-        unselectedLabelStyle: AppText.body,
+        labelStyle: AppText.label.copyWith(fontSize: 13.5),
+        unselectedLabelStyle: AppText.label.copyWith(fontSize: 13.5, fontWeight: FontWeight.w500),
         indicatorSize: TabBarIndicatorSize.tab,
-        dividerColor: t.borderSubtle,
-        indicator: UnderlineTabIndicator(
-          borderSide: BorderSide(color: t.inkPrimary, width: 2.0),
+        dividerColor: Colors.transparent,
+        indicator: BoxDecoration(
+          color: t.surface,
+          borderRadius: BorderRadius.circular(AppRadius.sm - 2),
+          boxShadow: isDark
+              ? const <BoxShadow>[]
+              : const [
+                  BoxShadow(
+                    color: Color(0x0F0F172A),
+                    blurRadius: 6,
+                    offset: Offset(0, 1),
+                  ),
+                ],
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
-        modalBarrierColor: Colors.black.withOpacity(isDark ? 0.6 : 0.32),
-        shape: RoundedRectangleBorder(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
-          side: BorderSide(color: t.borderSubtle, width: 1.0),
+        modalBarrierColor: Colors.black.withOpacity(isDark ? 0.65 : 0.30),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
         ),
       ),
       dialogTheme: DialogTheme(
         backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(color: t.borderSubtle, width: 1.0),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
         titleTextStyle: AppText.titleLarge.copyWith(color: t.textPrimary),
         contentTextStyle: AppText.body.copyWith(color: t.textSecondary),
@@ -571,20 +551,20 @@ class AppTheme {
           color: t.onInkPrimary,
           fontWeight: FontWeight.w500,
         ),
-        actionTextColor: isDark ? const Color(0xFF1E40AF) : const Color(0xFF93C5FD),
+        actionTextColor: isDark ? const Color(0xFF2563EB) : const Color(0xFF93C5FD),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: t.surface,
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+        fillColor: t.surfaceSubtle,
+        isDense: false,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: t.borderSubtle, width: 1.0),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: t.borderSubtle, width: 1.0),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -592,7 +572,7 @@ class AppTheme {
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          borderSide: BorderSide(color: t.danger, width: 1.0),
+          borderSide: BorderSide(color: t.danger, width: 1.2),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -611,7 +591,7 @@ class AppTheme {
           foregroundColor: t.onInkPrimary,
           elevation: 0,
           minimumSize: const Size.fromHeight(AppSpacing.minTouch),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
@@ -620,11 +600,11 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          backgroundColor: t.surface,
+          backgroundColor: t.surfaceSubtle,
           foregroundColor: t.textPrimary,
           minimumSize: const Size.fromHeight(AppSpacing.minTouch),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          side: BorderSide(color: t.borderSubtle, width: 1.0),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          side: BorderSide.none,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
@@ -636,7 +616,7 @@ class AppTheme {
           foregroundColor: t.accent,
           minimumSize: const Size(AppSpacing.minTouch, AppSpacing.minTouch),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          textStyle: AppText.label.copyWith(fontSize: 13),
+          textStyle: AppText.label.copyWith(fontSize: 13.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
@@ -647,14 +627,14 @@ class AppTheme {
           shape: WidgetStatePropertyAll(
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
           ),
-          side: WidgetStatePropertyAll(BorderSide(color: t.borderSubtle)),
+          side: const WidgetStatePropertyAll(BorderSide.none),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected) ? t.inkPrimary : t.surface;
+            return states.contains(WidgetState.selected) ? t.inkPrimary : t.surfaceSubtle;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
-            return states.contains(WidgetState.selected) ? t.onInkPrimary : t.textPrimary;
+            return states.contains(WidgetState.selected) ? t.onInkPrimary : t.textSecondary;
           }),
-          textStyle: WidgetStatePropertyAll(AppText.label),
+          textStyle: const WidgetStatePropertyAll(AppText.label),
           minimumSize: const WidgetStatePropertyAll(Size(48, 44)),
         ),
       ),
@@ -670,35 +650,29 @@ class AppTheme {
         headerBackgroundColor: t.inkPrimary,
         headerForegroundColor: t.onInkPrimary,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(color: t.borderSubtle),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       timePickerTheme: TimePickerThemeData(
         backgroundColor: t.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          side: BorderSide(color: t.borderSubtle),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: t.inkPrimary,
         foregroundColor: t.onInkPrimary,
-        elevation: 0,
-        focusElevation: 0,
-        hoverElevation: 0,
-        highlightElevation: 0,
+        elevation: 2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(16),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: t.surface,
         surfaceTintColor: Colors.transparent,
-        elevation: 0,
+        elevation: 4,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          side: BorderSide(color: t.borderSubtle),
         ),
       ),
     );

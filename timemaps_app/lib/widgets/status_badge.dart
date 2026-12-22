@@ -10,7 +10,7 @@ enum StatusVariant {
   neutral,
 }
 
-/// Crisp Swiss status tag (4dp radius, >= 11sp sentence-case, no glow shadows, scalable height).
+/// Modern borderless soft-tinted capsule status pill (never truncates short labels).
 class StatusBadge extends StatelessWidget {
   final String label;
   final StatusVariant variant;
@@ -27,7 +27,7 @@ class StatusBadge extends StatelessWidget {
     this.icon,
     this.showDot = false,
     this.fontSize = 11.5,
-    this.padding = const EdgeInsetsDirectional.symmetric(horizontal: 8.0, vertical: 3.0),
+    this.padding = const EdgeInsetsDirectional.symmetric(horizontal: 10.0, vertical: 4.0),
     this.maxWidth,
   });
 
@@ -157,27 +157,14 @@ class StatusBadge extends StatelessWidget {
     final t = context.tokens;
     final fg = _fg(t);
     final bg = _bg(t);
-    final safeSize = fontSize < 11.0 ? 11.0 : fontSize;
+    final safeSize = fontSize < 11.5 ? 11.5 : fontSize;
 
-    final labelText = Text(
-      label,
-      style: AppText.caption.copyWith(
-        fontSize: safeSize,
-        fontWeight: FontWeight.w600,
-        color: fg,
-        height: 1.2,
-      ),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    );
-
-    final Widget badge = Container(
-      constraints: const BoxConstraints(minHeight: 22),
+    final badge = Container(
+      constraints: const BoxConstraints(minHeight: 24),
       padding: padding,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.xs),
-        border: Border.all(color: t.statusBorder(fg), width: 1.0),
+        borderRadius: BorderRadius.circular(AppRadius.full),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -187,18 +174,28 @@ class StatusBadge extends StatelessWidget {
             Container(
               width: 6.0,
               height: 6.0,
-              decoration: BoxDecoration(
-                color: fg,
-                shape: BoxShape.circle,
-              ),
+              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
-            const SizedBox(width: 5),
+            const SizedBox(width: 6),
           ],
           if (icon != null) ...[
-            Icon(icon, size: safeSize + 1.5, color: fg),
+            Icon(icon, size: safeSize + 2, color: fg),
             const SizedBox(width: 4),
           ],
-          maxWidth != null ? Flexible(child: labelText) : Flexible(fit: FlexFit.loose, child: labelText),
+          Flexible(
+            fit: FlexFit.loose,
+            child: Text(
+              label,
+              style: AppText.caption.copyWith(
+                fontSize: safeSize,
+                fontWeight: FontWeight.w600,
+                color: fg,
+                height: 1.2,
+              ),
+              softWrap: true,
+              maxLines: 2,
+            ),
+          ),
         ],
       ),
     );

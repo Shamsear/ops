@@ -10,8 +10,6 @@ import 'ops_dashboard_screen.dart';
 import 'promoter_home_screen.dart';
 import 'supervisor_hub_screen.dart';
 
-/// Demo persona switcher is disabled by default in release builds and can be
-/// toggled explicitly with `--dart-define=ENABLE_DEMO_PERSONAS=true`.
 const bool _kEnableDemoPersonas = bool.fromEnvironment(
   'ENABLE_DEMO_PERSONAS',
   defaultValue: !kReleaseMode,
@@ -80,7 +78,6 @@ class _LoginScreenState extends State<LoginScreen> {
       });
       return;
     }
-
     if (!mounted) return;
     setState(() => _isLoading = false);
 
@@ -146,19 +143,19 @@ class _LoginScreenState extends State<LoginScreen> {
         final t = ctx.tokens;
         return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 20),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 20),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(
                   child: Container(
-                    width: 36,
+                    width: 38,
                     height: 4,
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: const EdgeInsets.only(bottom: 14),
                     decoration: BoxDecoration(
                       color: t.borderStrong,
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                      borderRadius: BorderRadius.circular(AppRadius.full),
                     ),
                   ),
                 ),
@@ -186,14 +183,14 @@ class _LoginScreenState extends State<LoginScreen> {
                             });
                           },
                           child: Container(
-                            constraints: const BoxConstraints(minHeight: 54),
+                            constraints: const BoxConstraints(minHeight: 58),
                             padding: const EdgeInsetsDirectional.symmetric(
                               horizontal: 14,
-                              vertical: 10,
+                              vertical: 12,
                             ),
                             child: Row(
                               children: [
-                                InitialsAvatar(name: p.title, size: 32),
+                                InitialsAvatar(name: p.title, size: 36),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Column(
@@ -202,15 +199,17 @@ class _LoginScreenState extends State<LoginScreen> {
                                       Text(
                                         p.title,
                                         style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                        softWrap: true,
                                       ),
                                       Text(
                                         p.subtitle,
                                         style: AppText.caption.copyWith(color: t.textMuted),
+                                        softWrap: true,
                                       ),
                                     ],
                                   ),
                                 ),
-                                Icon(Icons.chevron_right_rounded, size: 18, color: t.borderStrong),
+                                Icon(Icons.chevron_right_rounded, size: 20, color: t.textMuted),
                               ],
                             ),
                           ),
@@ -218,7 +217,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       )
                       .toList(),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
                 Row(
                   children: [
                     Expanded(
@@ -241,21 +240,20 @@ class _LoginScreenState extends State<LoginScreen> {
                             _navigateForUser(user);
                           },
                           child: Container(
-                            constraints: const BoxConstraints(minHeight: 52),
+                            constraints: const BoxConstraints(minHeight: 54),
                             padding: const EdgeInsetsDirectional.symmetric(
                               horizontal: 14,
                               vertical: 10,
                             ),
                             child: Row(
                               children: [
-                                Icon(Icons.visibility_outlined, size: 18, color: t.warning),
+                                Icon(Icons.visibility_rounded, size: 19, color: t.warning),
                                 const SizedBox(width: 12),
                                 Expanded(
                                   child: Text(
                                     'Preview as ${p.title}',
                                     style: AppText.bodyBold.copyWith(color: t.textPrimary),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: true,
                                   ),
                                 ),
                                 Icon(Icons.arrow_forward_rounded, size: 18, color: t.textMuted),
@@ -301,28 +299,28 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Column(
                             children: [
                               Container(
-                                width: 56,
-                                height: 56,
+                                width: 64,
+                                height: 64,
                                 padding: const EdgeInsets.all(6),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
-                                  borderRadius: BorderRadius.circular(AppRadius.md),
-                                  border: Border.all(color: t.borderSubtle),
+                                  borderRadius: BorderRadius.circular(18),
+                                  boxShadow: t.cardShadow,
                                 ),
                                 child: Image.asset(
                                   'assets/images/iml_app_icon.png',
                                   fit: BoxFit.contain,
                                   errorBuilder: (_, __, ___) => Icon(
-                                    Icons.warehouse_outlined,
+                                    Icons.warehouse_rounded,
                                     color: t.textPrimary,
-                                    size: 28,
+                                    size: 30,
                                   ),
                                 ),
                               ),
-                              const SizedBox(height: 16),
+                              const SizedBox(height: 18),
                               Text(
                                 'IML Ops',
-                                style: AppText.display.copyWith(color: t.textPrimary),
+                                style: AppText.display.copyWith(fontSize: 28, color: t.textPrimary),
                               ),
                               const SizedBox(height: 4),
                               Text(
@@ -332,25 +330,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 28),
+                        const SizedBox(height: 30),
                         AppCard(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(22),
                           child: AutofillGroup(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
                                 Text(
-                                  'Sign in',
+                                  'Welcome back',
                                   style: AppText.titleLarge.copyWith(color: t.textPrimary),
                                 ),
-                                const SizedBox(height: 16),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Sign in with your work account',
+                                  style: AppText.bodySmall.copyWith(color: t.textMuted),
+                                ),
+                                const SizedBox(height: 20),
                                 if (_authError != null) ...[
                                   Container(
-                                    padding: const EdgeInsets.all(10),
+                                    padding: const EdgeInsets.all(12),
                                     decoration: BoxDecoration(
                                       color: t.dangerSoft,
                                       borderRadius: BorderRadius.circular(AppRadius.sm),
-                                      border: Border.all(color: t.statusBorder(t.danger)),
                                     ),
                                     child: Text(
                                       _authError!,
@@ -371,7 +373,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     if (_emailError != null) setState(() => _emailError = null);
                                   },
                                 ),
-                                const SizedBox(height: 14),
+                                const SizedBox(height: 16),
                                 AppTextField(
                                   controller: _passwordController,
                                   label: 'Password',
@@ -391,7 +393,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       _obscurePassword
                                           ? Icons.visibility_off_outlined
                                           : Icons.visibility_outlined,
-                                      size: 19,
+                                      size: 20,
                                       color: t.textMuted,
                                     ),
                                     tooltip: _obscurePassword ? 'Show password' : 'Hide password',
@@ -399,7 +401,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         setState(() => _obscurePassword = !_obscurePassword),
                                   ),
                                 ),
-                                const SizedBox(height: 20),
+                                const SizedBox(height: 22),
                                 AppButton(
                                   label: _isLoading ? 'Signing in...' : 'Sign in',
                                   loading: _isLoading,
@@ -410,7 +412,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                         if (_kEnableDemoPersonas) ...[
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           Center(
                             child: AppButton.text(
                               label: 'Use demo account',

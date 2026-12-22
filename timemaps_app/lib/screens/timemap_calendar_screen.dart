@@ -74,9 +74,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         _loadTimelineData(),
         _loadMatrixData(),
       ]);
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -150,6 +148,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     try {
       await _loadMatrixData();
       if (mounted) setState(() => _isLoading = false);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _loadError = e.message;
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -207,11 +212,10 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     decoration: BoxDecoration(
                       color: t.surfaceSubtle,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
-                      border: Border.all(color: t.borderSubtle),
                     ),
                     child: SelectableText(
                       previewLines,
-                      style: AppText.mono.copyWith(fontSize: 11.0, color: t.textPrimary),
+                      style: AppText.mono.copyWith(fontSize: 11.5, color: t.textPrimary),
                     ),
                   ),
                 ],
@@ -263,7 +267,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       onRefresh: _loadAllData,
       actions: [
         IconButton(
-          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
           tooltip: 'Create or dispatch',
           onPressed: () async {
             final changed = await showQuickCreateSheet(context);
@@ -273,16 +277,24 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         const OperatorHeaderButton(),
       ],
       slivers: [
+        // Modern pill segmented tab control
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
-            child: TabBar(
-              controller: _tabController,
-              tabs: const [
-                Tab(text: 'Timeline'),
-                Tab(text: 'Matrix'),
-                Tab(text: 'Export'),
-              ],
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: t.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: TabBar(
+                controller: _tabController,
+                tabs: const [
+                  Tab(text: 'Timeline'),
+                  Tab(text: 'Matrix'),
+                  Tab(text: 'Export'),
+                ],
+              ),
             ),
           ),
         ),
@@ -290,10 +302,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
         else if (_loadError != null)
           SliverToBoxAdapter(
-            child: EmptyState.error(
-              message: _loadError!,
-              onRetry: _loadAllData,
-            ),
+            child: EmptyState.error(message: _loadError!, onRetry: _loadAllData),
           )
         else if (_tabController.index == 0)
           ..._buildTimelineSlivers(t)
@@ -328,101 +337,102 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     return [
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          padding: const EdgeInsets.only(bottom: 10),
           child: SectionHeader(
             title: 'Today\'s roster',
-            subtitle: '${activeCampaigns.length} active campaigns across ${_schedules.length} stores',
-            bottomGap: 4,
+            subtitle: '${activeCampaigns.length} campaigns across ${_schedules.length} stores',
+            bottomGap: 0,
           ),
         ),
       ),
       SliverList.separated(
         itemCount: _schedules.length,
-        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (ctx, idx) {
           final store = _schedules[idx];
           return AppCard(
-            padding: EdgeInsets.zero,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
-                  child: Row(
-                    children: [
-                      InitialsAvatar(name: store.retailer, size: 34),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              store.storeName,
-                              style: AppText.title.copyWith(color: t.textPrimary),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              '${store.retailer} · ${store.emirate}',
-                              style: AppText.caption.copyWith(color: t.textMuted),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InitialsAvatar(name: store.retailer, size: 40),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            store.storeName,
+                            style: AppText.title.copyWith(color: t.textPrimary),
+                            softWrap: true,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${store.retailer} · ${store.emirate}',
+                            style: AppText.caption.copyWith(color: t.textMuted),
+                            softWrap: true,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 for (final proj in store.projects) ...[
-                  Divider(height: 1, color: t.borderSubtle),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 10),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: t.surfaceSubtle,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Expanded(
                               child: Text(
                                 proj.projectName,
                                 style: AppText.label.copyWith(color: t.accent),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                softWrap: true,
                               ),
                             ),
+                            const SizedBox(width: 8),
                             Text(
                               '${proj.promoters.length} staff',
-                              style: AppText.caption.copyWith(
-                                color: t.textMuted,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
+                              style: AppText.caption.copyWith(color: t.textMuted),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 8),
                         for (final p in proj.promoters)
                           Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
+                            padding: const EdgeInsets.symmetric(vertical: 4),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
                                   child: Text(
                                     p.promoterName,
                                     style: AppText.bodySmall.copyWith(
                                       color: t.textPrimary,
-                                      fontWeight: FontWeight.w500,
+                                      fontWeight: FontWeight.w600,
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    softWrap: true,
                                   ),
                                 ),
-                                const SizedBox(width: 8),
+                                const SizedBox(width: 10),
                                 Container(
-                                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 6, vertical: 2),
+                                  padding: const EdgeInsetsDirectional.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: t.surfaceSubtle,
-                                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                                    color: t.surface,
+                                    borderRadius: BorderRadius.circular(AppRadius.full),
                                   ),
                                   child: Text(
                                     formatShiftRange(p.startTime, p.endTime),
@@ -448,23 +458,29 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   }
 
   Widget _buildMatrixView(AppTokens t) {
-    const double storeColWidth = 152.0;
-    const double dateColWidth = 64.0;
-    const double headerHeight = 48.0;
-    const double rowHeight = 44.0;
+    const double storeColWidth = 172.0;
+    const double dateColWidth = 66.0;
+    const double headerHeight = 54.0;
+    const double rowHeight = 56.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Flat filter bar
         Row(
           children: [
             Expanded(
               child: SearchableSelectField<String>.compact(
                 label: 'Chain',
                 value: _selectedChain,
-                prefixIcon: Icon(Icons.storefront_outlined, size: 16, color: t.textMuted),
-                options: _chains.map((c) => SearchableOption<String>(value: c, label: c)).toList(),
+                prefixIcon: Icon(Icons.storefront_outlined, size: 17, color: t.textMuted),
+                options: _chains
+                    .map(
+                      (c) => SearchableOption<String>(
+                        value: c,
+                        label: c == 'All' ? 'All chains' : c,
+                      ),
+                    )
+                    .toList(),
                 onChanged: (val) {
                   if (val != null) {
                     setState(() => _selectedChain = val);
@@ -473,13 +489,20 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                 },
               ),
             ),
-            const SizedBox(width: AppSpacing.sm),
+            const SizedBox(width: 10),
             Expanded(
               child: SearchableSelectField<String>.compact(
                 label: 'Emirate',
                 value: _selectedEmirate,
-                prefixIcon: Icon(Icons.location_on_outlined, size: 16, color: t.textMuted),
-                options: _emirates.map((e) => SearchableOption<String>(value: e, label: e)).toList(),
+                prefixIcon: Icon(Icons.location_on_outlined, size: 17, color: t.textMuted),
+                options: _emirates
+                    .map(
+                      (e) => SearchableOption<String>(
+                        value: e,
+                        label: e == 'All' ? 'All emirates' : e,
+                      ),
+                    )
+                    .toList(),
                 onChanged: (val) {
                   if (val != null) {
                     setState(() => _selectedEmirate = val);
@@ -490,7 +513,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
+        const SizedBox(height: 12),
 
         if (_matrixStores.isEmpty || _matrixDates.isEmpty)
           const EmptyState(
@@ -503,13 +526,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
             decoration: BoxDecoration(
               color: t.surface,
               borderRadius: BorderRadius.circular(AppRadius.md),
-              border: Border.all(color: t.borderSubtle, width: 1.0),
+              boxShadow: t.cardShadow,
             ),
             clipBehavior: Clip.antiAlias,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Pinned Store Column (never scrolls out of view)
+                // Pinned store column with 2-line wrapping
                 SizedBox(
                   width: storeColWidth,
                   child: Column(
@@ -517,21 +540,15 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     children: [
                       Container(
                         height: headerHeight,
-                        padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12),
                         alignment: AlignmentDirectional.centerStart,
-                        decoration: BoxDecoration(
-                          color: t.surfaceSubtle,
-                          border: Border(bottom: BorderSide(color: t.borderSubtle)),
-                        ),
-                        child: Text(
-                          'Store',
-                          style: AppText.label.copyWith(color: t.textSecondary),
-                        ),
+                        color: t.surfaceSubtle,
+                        child: Text('Store', style: AppText.label.copyWith(color: t.textSecondary)),
                       ),
                       for (int r = 0; r < _matrixStores.length; r++)
                         Container(
                           height: rowHeight,
-                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10),
+                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 6),
                           alignment: AlignmentDirectional.centerStart,
                           decoration: BoxDecoration(
                             border: Border(
@@ -542,69 +559,68 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                           ),
                           child: Text(
                             _matrixStores[r].storeName,
-                            style: AppText.bodySmall.copyWith(
+                            style: AppText.caption.copyWith(
                               color: t.textPrimary,
-                              fontWeight: FontWeight.w500,
+                              fontWeight: FontWeight.w600,
                             ),
-                            maxLines: 1,
+                            maxLines: 2,
+                            softWrap: true,
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
                     ],
                   ),
                 ),
-                // Vertical hairline between pinned column and date scroll region
                 Container(
                   width: 1,
                   height: headerHeight + (_matrixStores.length * rowHeight),
                   color: t.borderSubtle,
                 ),
-                // Horizontally scrollable date columns
                 Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Date header row
                         Container(
                           height: headerHeight,
-                          decoration: BoxDecoration(
-                            color: t.surfaceSubtle,
-                            border: Border(bottom: BorderSide(color: t.borderSubtle)),
-                          ),
+                          color: t.surfaceSubtle,
                           child: Row(
                             children: [
                               for (final d in _matrixDates)
                                 SizedBox(
                                   width: dateColWidth,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        d.length >= 10 ? d.substring(5) : d,
-                                        style: AppText.mono.copyWith(
-                                          fontSize: 11.5,
-                                          color: t.textPrimary,
-                                        ),
-                                      ),
-                                      if ((_matrixCampaignCounts[d] ?? 0) > 0)
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 4),
+                                    child: Column(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
                                         Text(
-                                          '${_matrixCampaignCounts[d]}',
-                                          style: AppText.overline.copyWith(
-                                            fontSize: 11.0,
-                                            color: t.accent,
-                                            letterSpacing: 0,
-                                            fontFeatures: const [FontFeature.tabularFigures()],
+                                          d.length >= 10 ? d.substring(5) : d,
+                                          style: AppText.mono.copyWith(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: t.textPrimary,
                                           ),
                                         ),
-                                    ],
+                                        if ((_matrixCampaignCounts[d] ?? 0) > 0) ...[
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            '${_matrixCampaignCounts[d]}',
+                                            style: AppText.caption.copyWith(
+                                              fontSize: 11.5,
+                                              color: t.accent,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                             ],
                           ),
                         ),
-                        // Store rows
                         for (int r = 0; r < _matrixStores.length; r++)
                           Container(
                             height: rowHeight,
@@ -642,20 +658,20 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       width: width,
       child: Center(
         child: shiftCount == 0
-            ? Text('·', style: AppText.body.copyWith(color: t.textMuted))
+            ? Text('—', style: AppText.caption.copyWith(color: t.textMuted.withOpacity(0.5)))
             : Container(
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 24),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                width: 34,
+                height: 30,
                 decoration: BoxDecoration(
                   color: t.accentSoft,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 alignment: Alignment.center,
                 child: Text(
                   '$shiftCount',
                   style: AppText.mono.copyWith(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
                     color: t.accent,
                   ),
                 ),
@@ -666,13 +682,14 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
 
   Widget _buildExcelExportView(AppTokens t) {
     return AppCard(
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              IconBox(icon: Icons.table_chart_outlined, color: t.success),
-              const SizedBox(width: AppSpacing.md),
+              IconBox(icon: Icons.table_chart_rounded, color: t.success, size: 44),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -684,8 +701,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     const SizedBox(height: 2),
                     Text(
                       _totalStoresCount > 0
-                          ? 'Full UAE network ($_totalStoresCount stores) · raw schedule feed'
-                          : 'Exports all stores, shifts, and assignments',
+                          ? 'Full UAE network ($_totalStoresCount stores)'
+                          : 'All stores, shifts, and assignments',
                       style: AppText.caption.copyWith(color: t.textMuted),
                     ),
                   ],
@@ -693,15 +710,15 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: 14),
           Text(
             'Builds a paginated CSV from the authenticated schedule feed and copies it to your clipboard for Excel or Google Sheets. Matrix filters do not limit this export.',
             style: AppText.bodySmall.copyWith(color: t.textSecondary),
           ),
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: 18),
           AppButton(
             label: _isExporting ? 'Preparing CSV...' : 'Generate & copy CSV',
-            icon: Icons.file_download_outlined,
+            icon: Icons.file_download_rounded,
             loading: _isExporting,
             onPressed: _isExporting ? null : _exportCsv,
           ),

@@ -37,23 +37,20 @@ class EmptyState extends StatelessWidget {
 
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 48,
-              height: 48,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
                 color: isError ? t.dangerSoft : t.surfaceSubtle,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(
-                  color: isError ? t.statusBorder(t.danger) : t.borderSubtle,
-                ),
+                shape: BoxShape.circle,
               ),
               child: Icon(
                 icon,
-                size: 22,
+                size: 26,
                 color: isError ? t.danger : t.textMuted,
               ),
             ),
@@ -62,18 +59,16 @@ class EmptyState extends StatelessWidget {
               title,
               style: AppText.title.copyWith(color: t.textPrimary),
               textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
+              softWrap: true,
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 320),
               child: Text(
                 description,
                 style: AppText.bodySmall.copyWith(color: t.textSecondary),
                 textAlign: TextAlign.center,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
+                softWrap: true,
               ),
             ),
             if (actionLabel != null && onAction != null) ...[

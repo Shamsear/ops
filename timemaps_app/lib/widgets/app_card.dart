@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Compact container for monochrome/semantic icons (flat Swiss surface).
+/// Soft modern tinted icon container (no harsh outer border).
 class IconBox extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -22,18 +22,16 @@ class IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
-    final boxSize = size ?? (isCompact ? 28.0 : 36.0);
-    final iSize = iconSize ?? (isCompact ? 16.0 : 18.0);
-    final bg = backgroundColor ?? t.surfaceSubtle;
+    final boxSize = size ?? (isCompact ? 32.0 : 40.0);
+    final iSize = iconSize ?? (isCompact ? 17.0 : 20.0);
+    final bg = backgroundColor ?? color.withOpacity(0.10);
 
     return Container(
       width: boxSize,
       height: boxSize,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: t.borderSubtle, width: 1.0),
+        borderRadius: BorderRadius.circular(isCompact ? 10.0 : AppRadius.sm),
       ),
       child: Center(
         child: Icon(icon, size: iSize, color: color),
@@ -42,7 +40,7 @@ class IconBox extends StatelessWidget {
   }
 }
 
-/// Flat Swiss hairline card (zero drop shadow, 1px border).
+/// Modern borderless elevated surface card (pure white on #F4F5F7 canvas).
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -80,7 +78,6 @@ class AppCard extends StatelessWidget {
     this.border,
   }) : isFlat = true;
 
-  /// Groups rows inside a single bordered card separated by 1px hairline dividers.
   static Widget grouped({
     Key? key,
     required List<Widget> children,
@@ -93,21 +90,22 @@ class AppCard extends StatelessWidget {
     final t = context.tokens;
     final cardColor = color ?? (isFlat ? t.surfaceSubtle : t.surface);
     final borderRadius = BorderRadius.circular(isFlat ? AppRadius.sm : AppRadius.md);
-    final cardBorder = border ?? (isFlat ? BorderSide.none : BorderSide(color: t.borderSubtle, width: 1.0));
+    final hasExplicitBorder = border != null && border != BorderSide.none;
 
     Widget current = Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: onTap != null ? null : cardColor,
+        color: cardColor,
         borderRadius: borderRadius,
-        border: cardBorder != BorderSide.none ? Border.fromBorderSide(cardBorder) : null,
+        border: hasExplicitBorder ? Border.fromBorderSide(border!) : null,
+        boxShadow: isFlat ? const <BoxShadow>[] : t.cardShadow,
       ),
       child: child,
     );
 
     if (onTap != null) {
       current = Material(
-        color: cardColor,
+        color: Colors.transparent,
         borderRadius: borderRadius,
         child: InkWell(
           onTap: onTap,
@@ -133,7 +131,7 @@ class _GroupedAppCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: t.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: t.borderSubtle, width: 1.0),
+        boxShadow: t.cardShadow,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -141,7 +139,13 @@ class _GroupedAppCard extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (int i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, thickness: 1, color: t.borderSubtle),
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 1,
+                indent: 50,
+                color: t.borderSubtle,
+              ),
             children[i],
           ],
         ],

@@ -24,12 +24,12 @@ class OpsDashboardScreen extends StatefulWidget {
 class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   static const List<AppNavDestination> _destinations = [
     AppNavDestination(
-      icon: Icons.dashboard_outlined,
-      activeIcon: Icons.dashboard_rounded,
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
       label: 'Live',
     ),
     AppNavDestination(
-      icon: Icons.calendar_month_outlined,
+      icon: Icons.calendar_today_outlined,
       activeIcon: Icons.calendar_month_rounded,
       label: 'Schedule',
     ),
@@ -65,7 +65,6 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   String? _loadError;
   Map<String, dynamic> _kpis = {};
   List<LiveStoreHub> _allLiveStores = [];
-  bool _searchOpen = false;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
   Timer? _searchDebounce;
@@ -74,8 +73,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   late DateTime _anchorDate;
   late List<DateTime> _stripDays;
 
-  static const double _stripItemWidth = 48.0;
-  static const double _stripItemGap = 6.0;
+  static const double _stripItemWidth = 52.0;
+  static const double _stripItemGap = 8.0;
 
   @override
   void initState() {
@@ -194,12 +193,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   }
 
   void _onSearchChanged(String val) {
-    setState(() {});
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 220), () {
-      if (mounted) {
-        setState(() => _searchQuery = val.trim());
-      }
+      if (mounted) setState(() => _searchQuery = val.trim());
     });
   }
 
@@ -312,10 +308,10 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         (_kpis['pending_drops_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
     final colsByEmirate =
         (_kpis['pending_collections_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
-    final dropsCount = _selectedEmirate == 'All'
+    final pendingDrops = _selectedEmirate == 'All'
         ? ((_kpis['pending_drops'] as num?)?.toInt() ?? 0)
         : (dropsByEmirate[_selectedEmirate] ?? 0);
-    final colsCount = _selectedEmirate == 'All'
+    final pendingCols = _selectedEmirate == 'All'
         ? ((_kpis['pending_collections'] as num?)?.toInt() ?? 0)
         : (colsByEmirate[_selectedEmirate] ?? 0);
 
@@ -325,110 +321,128 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       bottomClearance: false,
       onRefresh: () => _loadDashboardData(isUserPull: true),
       actions: [
-        if (!isToday)
-          TextButton(
-            onPressed: () => _selectDate(today),
-            child: const Text('Today'),
-          ),
         IconButton(
-          icon: Icon(
-            _searchOpen ? Icons.search_off_rounded : Icons.search_rounded,
-            size: 21,
-            color: _searchOpen ? t.accent : t.textPrimary,
-          ),
-          tooltip: _searchOpen ? 'Close search' : 'Search live ops',
-          onPressed: () {
-            setState(() {
-              _searchOpen = !_searchOpen;
-              if (!_searchOpen) {
-                _searchController.clear();
-                _searchQuery = '';
-              }
-            });
-          },
-        ),
-        IconButton(
-          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
           tooltip: 'Create or dispatch',
           onPressed: _openQuickCreate,
         ),
         const OperatorHeaderButton(),
       ],
       slivers: [
-        // Collapsible inline search bar
-        if (_searchOpen || _searchQuery.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: AppTextField(
+        // Month/date controls + horizontal day strip
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        DateFormat('MMMM yyyy').format(_selectedDate),
+                        style: AppText.title.copyWith(color: t.textPrimary),
+                      ),
+                    ),
+                    if (!isToday)
+                      TextButton(
+                        onPressed: () => _selectDate(today),
+                        child: const Text('Back to today'),
+                      ),
+                    IconButton(
+                      icon: Icon(Icons.calendar_month_outlined, size: 20, color: t.textSecondary),
+                      tooltip: 'Choose date',
+                      onPressed: _pickDate,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                _buildCalendarDateStrip(today, t),
+              ],
+            ),
+          ),
+        ),
+
+        // Spacious 2x2 modern KPI grid (zero label truncation!)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 14),
+            child: KpiStrip(
+              items: [
+                KpiStripItem(
+                  label: 'Live stores',
+                  value: '${filteredStores.length}',
+                  icon: Icons.storefront_rounded,
+                  valueColor: t.accent,
+                ),
+                KpiStripItem(
+                  label: 'Active staff',
+                  value: '${distinctStaff.length}',
+                  icon: Icons.groups_rounded,
+                  valueColor: t.success,
+                ),
+                KpiStripItem(
+                  label: 'Drops due',
+                  value: '$pendingDrops',
+                  icon: Icons.local_shipping_rounded,
+                  valueColor: pendingDrops > 0 ? t.warning : t.textPrimary,
+                ),
+                KpiStripItem(
+                  label: 'Collections',
+                  value: '$pendingCols',
+                  icon: Icons.repeat_rounded,
+                  valueColor: pendingCols > 0 ? t.accent : t.textPrimary,
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Clean modern search bar
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                boxShadow: t.cardShadow,
+              ),
+              child: TextField(
                 controller: _searchController,
-                autofocus: _searchOpen && _searchQuery.isEmpty,
-                hint: 'Search stores, promoters, or leads...',
-                prefixIcon: Icon(Icons.search_rounded, size: 18, color: t.textMuted),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        tooltip: 'Clear search',
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() => _searchQuery = '');
-                        },
-                      )
-                    : null,
-                onChanged: _onSearchChanged,
+                style: AppText.body.copyWith(color: t.textPrimary),
+                decoration: InputDecoration(
+                  fillColor: t.surface,
+                  hintText: 'Search stores, promoters, or leads...',
+                  prefixIcon: Icon(Icons.search_rounded, size: 20, color: t.textMuted),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _searchQuery = '');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (val) {
+                  setState(() {});
+                  _onSearchChanged(val);
+                },
               ),
             ),
           ),
-
-        // Slim 1-row calendar date strip + date picker button
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Row(
-              children: [
-                Expanded(child: _buildCalendarDateStrip(today, t)),
-                const SizedBox(width: 4),
-                IconButton(
-                  icon: Icon(Icons.calendar_today_outlined, size: 18, color: t.textSecondary),
-                  tooltip: 'Pick a date',
-                  onPressed: _pickDate,
-                ),
-              ],
-            ),
-          ),
         ),
 
-        // Single hairline KPI strip
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-            child: KpiStrip(
-              items: [
-                KpiStripItem(label: 'Stores', value: '${filteredStores.length}'),
-                KpiStripItem(label: 'Staff', value: '${distinctStaff.length}'),
-                KpiStripItem(
-                  label: 'Drops',
-                  value: '$dropsCount',
-                  valueColor: dropsCount > 0 ? t.warning : t.textPrimary,
-                ),
-                KpiStripItem(
-                  label: 'Collect',
-                  value: '$colsCount',
-                  valueColor: colsCount > 0 ? t.accent : t.textPrimary,
-                ),
-              ],
-            ),
-          ),
-        ),
-
-        // Compact emirate filter row (48dp touch height)
+        // Emirate capsule filter row
         SliverToBoxAdapter(
           child: SizedBox(
-            height: 48,
+            height: 52,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _emirates.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 6),
+              separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (ctx, i) {
                 final em = _emirates[i];
                 return FilterPill(
@@ -441,11 +455,25 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
           ),
         ),
 
-        const SliverToBoxAdapter(child: SizedBox(height: AppSpacing.xs)),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
-        // Lazy sliver content
+        // Section heading
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SectionHeader(
+              title: 'Deployed stores',
+              subtitle: _selectedEmirate == 'All'
+                  ? '${filteredStores.length} stores across UAE'
+                  : '${filteredStores.length} stores in $_selectedEmirate',
+              bottomGap: 0,
+            ),
+          ),
+        ),
+
+        // Lazy sliver store cards
         if (_isLoading)
-          const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 3))
         else if (_loadError != null)
           SliverToBoxAdapter(
             child: EmptyState.error(
@@ -484,7 +512,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         else
           SliverList.separated(
             itemCount: filteredStores.length,
-            separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (ctx, idx) => _buildLiveStoreCard(filteredStores[idx], t),
           ),
       ],
@@ -492,8 +520,12 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   }
 
   Widget _buildCalendarDateStrip(DateTime today, AppTokens t) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final extraHeight = textScale > 1.0 ? (textScale - 1.0) * 48.0 : 0.0;
+    final stripHeight = 72.0 + extraHeight;
+
     return SizedBox(
-      height: 58,
+      height: stripHeight,
       child: ListView.separated(
         controller: _dateStripController,
         scrollDirection: Axis.horizontal,
@@ -513,42 +545,43 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
             label: '${DateFormat('EEEE d MMMM').format(day)}${count > 0 ? ", $count campaigns" : ""}',
             child: InkWell(
               onTap: () => _selectDate(day),
-              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderRadius: BorderRadius.circular(14),
               child: AnimatedContainer(
                 duration: appMotionDuration(context, 160),
                 width: _stripItemWidth,
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: isSelected ? t.inkPrimary : t.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(
-                    color: isSelected
-                        ? t.inkPrimary
-                        : (isToday ? t.accent : t.borderSubtle),
-                    width: isSelected || isToday ? 1.5 : 1.0,
-                  ),
+                  color: isSelected
+                      ? t.inkPrimary
+                      : (isToday ? t.accentSoft : t.surface),
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
                       DateFormat('E').format(day),
-                      style: AppText.overline.copyWith(
-                        fontWeight: FontWeight.w500,
-                        letterSpacing: 0.0,
-                        color: isSelected ? t.onInkPrimary.withOpacity(0.75) : t.textMuted,
+                      style: AppText.caption.copyWith(
+                        fontSize: 11.5,
+                        color: isSelected
+                            ? t.onInkPrimary.withOpacity(0.75)
+                            : (isToday ? t.accent : t.textMuted),
                       ),
                     ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 3),
                     Text(
                       '${day.day}',
                       style: AppText.bodyBold.copyWith(
-                        fontSize: 14.5,
+                        fontSize: 15.5,
                         fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isSelected ? t.onInkPrimary : t.textPrimary,
+                        color: isSelected
+                            ? t.onInkPrimary
+                            : (isToday ? t.accent : t.textPrimary),
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 5),
                     Container(
                       width: 5,
                       height: 5,
@@ -571,133 +604,176 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   Widget _buildLiveStoreCard(LiveStoreHub store, AppTokens t) {
     return AppCard(
-      padding: EdgeInsets.zero,
+      padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InitialsAvatar(name: store.retailer, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        store.storeName,
-                        style: AppText.title.copyWith(color: t.textPrimary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${store.retailer} · ${store.emirate} · Lead: ${store.supervisorName}',
-                        style: AppText.caption.copyWith(color: t.textSecondary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final project in store.projects) ...[
-            Divider(height: 1, thickness: 1, color: t.borderSubtle),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      project.projectName,
-                      style: AppText.label.copyWith(color: t.accent),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Text(
-                    '${project.promoters.length} staff',
-                    style: AppText.caption.copyWith(
-                      color: t.textMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            for (final p in project.promoters)
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 4, 6),
-                child: Row(
+          // Store Header (generous wrapping, zero truncation)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InitialsAvatar(name: store.retailer, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  p.promoterName,
-                                  style: AppText.bodyBold.copyWith(color: t.textPrimary),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              StatusBadge.fromStatus(p.status),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            '${formatShiftRange(p.startTime, p.endTime)}'
-                            '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
-                            style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ],
-                      ),
+                    Text(
+                      store.storeName,
+                      style: AppText.title.copyWith(color: t.textPrimary),
+                      softWrap: true,
                     ),
-                    IconButton(
-                      icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
-                      tooltip: 'Call ${p.promoterName}',
-                      onPressed: () => _makeCall(p.promoterPhone),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${store.retailer} · ${store.emirate}',
+                      style: AppText.caption.copyWith(color: t.textSecondary),
+                      softWrap: true,
                     ),
-                    IconButton(
-                      icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: t.success),
-                      tooltip: 'WhatsApp ${p.promoterName}',
-                      onPressed: () => _openWhatsApp(p.promoterPhone),
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.star_outline_rounded, size: 20, color: t.accent),
-                      tooltip: 'Audit ${p.promoterName}',
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PromoterAuditPage(
-                              promoterId: p.promoterId,
-                              promoterName: p.promoterName,
-                              promoterPhone: p.promoterPhone,
-                              projectId: project.projectId,
-                              storeId: store.storeId,
-                              storeName: store.storeName,
-                            ),
-                          ),
-                        );
-                      },
+                    const SizedBox(height: 2),
+                    Text(
+                      'Field lead: ${store.supervisorName}',
+                      style: AppText.caption.copyWith(color: t.textMuted),
+                      softWrap: true,
                     ),
                   ],
                 ),
               ),
+            ],
+          ),
+
+          for (final project in store.projects) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: t.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          project.projectName,
+                          style: AppText.label.copyWith(color: t.accent),
+                          softWrap: true,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${project.promoters.length} staff',
+                        style: AppText.caption.copyWith(
+                          color: t.textMuted,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  for (int i = 0; i < project.promoters.length; i++) ...[
+                    if (i > 0) ...[
+                      const SizedBox(height: 10),
+                      Divider(height: 1, color: t.borderSubtle),
+                      const SizedBox(height: 10),
+                    ],
+                    _buildPromoterRow(store, project.projectId, project.promoters[i], t),
+                  ],
+                ],
+              ),
+            ),
           ],
         ],
       ),
+    );
+  }
+
+  // Dedicated 3-line layout so promoter name, shift, break, AND actions NEVER truncate!
+  Widget _buildPromoterRow(LiveStoreHub store, int projectId, LivePromoterShift p, AppTokens t) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Text(
+                p.promoterName,
+                style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                softWrap: true,
+              ),
+            ),
+            const SizedBox(width: 8),
+            StatusBadge.fromStatus(p.status),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 2,
+          children: [
+            Text(
+              formatShiftRange(p.startTime, p.endTime),
+              style: AppText.mono.copyWith(color: t.textSecondary),
+            ),
+            if (p.breakTimings != null && p.breakTimings!.isNotEmpty)
+              Text(
+                'Break ${p.breakTimings}',
+                style: AppText.caption.copyWith(color: t.textMuted),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _TonalActionChip(
+                icon: Icons.phone_rounded,
+                label: 'Call',
+                color: t.textPrimary,
+                bg: t.surface,
+                onTap: () => _makeCall(p.promoterPhone),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _TonalActionChip(
+                icon: Icons.chat_bubble_rounded,
+                label: 'Chat',
+                color: t.success,
+                bg: t.surface,
+                onTap: () => _openWhatsApp(p.promoterPhone),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _TonalActionChip(
+                icon: Icons.star_rounded,
+                label: 'Audit',
+                color: t.accent,
+                bg: t.surface,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => PromoterAuditPage(
+                        promoterId: p.promoterId,
+                        promoterName: p.promoterName,
+                        promoterPhone: p.promoterPhone,
+                        projectId: projectId,
+                        storeId: store.storeId,
+                        storeName: store.storeName,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
@@ -732,5 +808,48 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   void _showNotice(String msg) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+}
+
+class _TonalActionChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final Color bg;
+  final VoidCallback onTap;
+
+  const _TonalActionChip({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.bg,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppText.label.copyWith(fontSize: 12, color: color),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

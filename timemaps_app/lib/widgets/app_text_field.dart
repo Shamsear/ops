@@ -89,14 +89,14 @@ class AppTextField extends StatelessWidget {
             errorMaxLines: 2,
             prefixIcon: prefixIcon != null
                 ? Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 12, end: 8),
+                    padding: const EdgeInsetsDirectional.only(start: 14, end: 8),
                     child: prefixIcon,
                   )
                 : null,
-            prefixIconConstraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+            prefixIconConstraints: const BoxConstraints(minWidth: 42, minHeight: 42),
             suffixIcon: suffixIcon != null
                 ? Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 4),
+                    padding: const EdgeInsetsDirectional.only(end: 6),
                     child: suffixIcon,
                   )
                 : null,

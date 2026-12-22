@@ -8,7 +8,6 @@ import 'app_button.dart';
 import 'initials_avatar.dart';
 import 'status_badge.dart';
 
-/// Shared sign-out confirmation helper that clears session state and resets the nav stack.
 Future<void> confirmAndSignOut(BuildContext context) async {
   final confirmed = await showDialog<bool>(
     context: context,
@@ -48,29 +47,26 @@ void showOperatorProfileSheet(BuildContext context) {
     builder: (ctx) {
       final t = ctx.tokens;
       return SafeArea(
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 20),
+        child: SingleChildScrollView(
+          padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
                 child: Container(
-                  width: 36,
+                  width: 38,
                   height: 4,
-                  margin: const EdgeInsets.only(bottom: 16),
+                  margin: const EdgeInsets.only(bottom: 18),
                   decoration: BoxDecoration(
                     color: t.borderStrong,
-                    borderRadius: BorderRadius.circular(AppRadius.xs),
+                    borderRadius: BorderRadius.circular(AppRadius.full),
                   ),
                 ),
               ),
               Row(
                 children: [
-                  InitialsAvatar(
-                    name: user?.name ?? 'Operations Director',
-                    size: 44,
-                  ),
+                  InitialsAvatar(name: user?.name ?? 'Operations Director', size: 48),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
@@ -79,15 +75,13 @@ void showOperatorProfileSheet(BuildContext context) {
                         Text(
                           user?.name ?? 'Operator',
                           style: AppText.titleLarge.copyWith(color: t.textPrimary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
                         ),
                         const SizedBox(height: 2),
                         Text(
                           user?.email ?? 'Not signed in',
                           style: AppText.bodySmall.copyWith(color: t.textSecondary),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                          softWrap: true,
                         ),
                         const SizedBox(height: 6),
                         Wrap(
@@ -110,13 +104,8 @@ void showOperatorProfileSheet(BuildContext context) {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              Divider(height: 1, color: t.borderSubtle),
-              const SizedBox(height: 16),
-              Text(
-                'Appearance',
-                style: AppText.label.copyWith(color: t.textSecondary),
-              ),
+              const SizedBox(height: 22),
+              Text('Appearance', style: AppText.label.copyWith(color: t.textSecondary)),
               const SizedBox(height: 8),
               ValueListenableBuilder<ThemeMode>(
                 valueListenable: appThemeMode,
@@ -126,17 +115,17 @@ void showOperatorProfileSheet(BuildContext context) {
                       ButtonSegment(
                         value: ThemeMode.system,
                         label: Text('System'),
-                        icon: Icon(Icons.brightness_auto_outlined, size: 16),
+                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
                       ),
                       ButtonSegment(
                         value: ThemeMode.light,
                         label: Text('Light'),
-                        icon: Icon(Icons.light_mode_outlined, size: 16),
+                        icon: Icon(Icons.light_mode_rounded, size: 16),
                       ),
                       ButtonSegment(
                         value: ThemeMode.dark,
                         label: Text('Dark'),
-                        icon: Icon(Icons.dark_mode_outlined, size: 16),
+                        icon: Icon(Icons.dark_mode_rounded, size: 16),
                       ),
                     ],
                     selected: {mode},
@@ -149,12 +138,12 @@ void showOperatorProfileSheet(BuildContext context) {
                   );
                 },
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 18),
               const _NotificationsPreferenceRow(),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
               AppButton.secondary(
                 label: 'Switch account',
-                icon: Icons.switch_account_outlined,
+                icon: Icons.switch_account_rounded,
                 onPressed: () {
                   Navigator.pop(ctx);
                   ApiService.exitPreviewMode();
@@ -164,7 +153,7 @@ void showOperatorProfileSheet(BuildContext context) {
                   );
                 },
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               AppButton.destructive(
                 label: 'Sign out',
                 icon: Icons.logout_rounded,
@@ -201,7 +190,7 @@ class OperatorHeaderButton extends StatelessWidget {
           );
         }
       },
-      icon: InitialsAvatar(name: name, size: 30),
+      icon: InitialsAvatar(name: name, size: 32),
     );
   }
 }
@@ -269,27 +258,23 @@ class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          'Notifications',
-          style: AppText.label.copyWith(color: t.textSecondary),
-        ),
+        Text('Notifications', style: AppText.label.copyWith(color: t.textSecondary)),
         const SizedBox(height: 8),
         Row(
           children: [
             Icon(
               _enabled == true
-                  ? Icons.notifications_active_outlined
+                  ? Icons.notifications_active_rounded
                   : Icons.notifications_outlined,
-              size: 18,
+              size: 19,
               color: t.textSecondary,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
             Expanded(
               child: Text(
                 'On-device alerts',
                 style: AppText.bodySmall.copyWith(color: t.textPrimary),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                softWrap: true,
               ),
             ),
             StatusBadge(label: statusLabel, variant: variant, showDot: _enabled == true),

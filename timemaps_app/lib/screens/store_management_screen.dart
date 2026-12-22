@@ -78,7 +78,6 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
     }
   }
 
-  // Always keep 'All' pinned first (fixes alphabetical sort bug).
   List<String> get _availableChains {
     final chains = <String>{};
     for (final s in _allStores) {
@@ -108,13 +107,9 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
   Future<void> _openCreateOrEditStore([StoreModel? store]) async {
     final result = await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) => CreateStorePage(storeToEdit: store),
-      ),
+      MaterialPageRoute(builder: (_) => CreateStorePage(storeToEdit: store)),
     );
-    if (result == true && mounted) {
-      _loadStores();
-    }
+    if (result == true && mounted) _loadStores();
   }
 
   @override
@@ -133,7 +128,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       onRefresh: _loadStores,
       actions: [
         IconButton(
-          icon: Icon(Icons.add_rounded, size: 23, color: t.textPrimary),
+          icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
           tooltip: 'Add store',
           onPressed: () => _openCreateOrEditStore(),
         ),
@@ -141,24 +136,35 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       ],
       slivers: [
         SliverToBoxAdapter(
-          child: AppTextField(
-            controller: _searchController,
-            hint: 'Search branch, code, chain, or area...',
-            prefixIcon: Icon(Icons.search_rounded, size: 18, color: t.textMuted),
-            suffixIcon: _searchQuery.isNotEmpty
-                ? IconButton(
-                    icon: const Icon(Icons.clear_rounded, size: 18),
-                    tooltip: 'Clear search',
-                    onPressed: () {
-                      _searchController.clear();
-                      setState(() => _searchQuery = '');
-                    },
-                  )
-                : null,
-            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+          child: Container(
+            decoration: BoxDecoration(
+              color: t.surface,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              boxShadow: t.cardShadow,
+            ),
+            child: TextField(
+              controller: _searchController,
+              style: AppText.body.copyWith(color: t.textPrimary),
+              decoration: InputDecoration(
+                fillColor: t.surface,
+                hintText: 'Search branch, code, chain, or area...',
+                prefixIcon: Icon(Icons.search_rounded, size: 20, color: t.textMuted),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (val) => setState(() => _searchQuery = val.trim()),
+            ),
           ),
         ),
-        const SliverToBoxAdapter(child: SizedBox(height: 6)),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
         SliverToBoxAdapter(
           child: Row(
             children: [
@@ -166,23 +172,33 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                 child: SearchableSelectField<String>.compact(
                   label: 'Chain',
                   value: _selectedChain,
-                  prefixIcon: Icon(Icons.storefront_outlined, size: 16, color: t.textMuted),
+                  prefixIcon: Icon(Icons.storefront_outlined, size: 17, color: t.textMuted),
                   options: _availableChains
-                      .map((c) => SearchableOption<String>(value: c, label: c))
+                      .map(
+                        (c) => SearchableOption<String>(
+                          value: c,
+                          label: c == 'All' ? 'All chains' : c,
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedChain = val);
                   },
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: 10),
               Expanded(
                 child: SearchableSelectField<String>.compact(
                   label: 'Emirate',
                   value: _selectedEmirate,
-                  prefixIcon: Icon(Icons.location_on_outlined, size: 16, color: t.textMuted),
+                  prefixIcon: Icon(Icons.location_on_outlined, size: 17, color: t.textMuted),
                   options: _emirates
-                      .map((em) => SearchableOption<String>(value: em, label: em))
+                      .map(
+                        (em) => SearchableOption<String>(
+                          value: em,
+                          label: em == 'All' ? 'All emirates' : em,
+                        ),
+                      )
                       .toList(),
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedEmirate = val);
@@ -194,16 +210,13 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsetsDirectional.symmetric(vertical: 6, horizontal: 2),
+            padding: const EdgeInsetsDirectional.symmetric(vertical: 8, horizontal: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   '${stores.length} of ${_allStores.length} stores',
-                  style: AppText.caption.copyWith(
-                    color: t.textMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                  style: AppText.caption.copyWith(color: t.textMuted),
                 ),
                 if (isFiltered)
                   TextButton(
@@ -215,20 +228,17 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                         _searchController.clear();
                       });
                     },
-                    child: const Text('Reset'),
+                    child: const Text('Reset filters'),
                   ),
               ],
             ),
           ),
         ),
         if (_isLoading)
-          const SliverToBoxAdapter(child: AppSkeletonList(count: 5))
+          const SliverToBoxAdapter(child: AppSkeletonList(count: 4))
         else if (_loadError != null)
           SliverToBoxAdapter(
-            child: EmptyState.error(
-              message: _loadError!,
-              onRetry: _loadStores,
-            ),
+            child: EmptyState.error(message: _loadError!, onRetry: _loadStores),
           )
         else if (stores.isEmpty)
           SliverToBoxAdapter(
@@ -254,7 +264,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
         else
           SliverList.separated(
             itemCount: stores.length,
-            separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+            separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (ctx, idx) => _buildStoreCard(stores[idx], t),
           ),
       ],
@@ -268,89 +278,88 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
         : (store.branchCode != null ? 'Br ${store.branchCode}' : null);
 
     return AppCard(
-      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 14, 10),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InitialsAvatar(name: chain, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        store.storeName,
-                        style: AppText.title.copyWith(color: t.textPrimary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '$chain · ${store.emirate}${(store.city != null && store.city!.isNotEmpty) ? " · ${store.city}" : ""}',
-                        style: AppText.caption.copyWith(color: t.textMuted),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InitialsAvatar(name: chain, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      store.storeName,
+                      style: AppText.title.copyWith(color: t.textPrimary),
+                      softWrap: true,
+                    ),
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          '$chain · ${store.emirate}${(store.city != null && store.city!.isNotEmpty) ? " · ${store.city}" : ""}',
+                          style: AppText.caption.copyWith(color: t.textSecondary),
+                          softWrap: true,
+                        ),
+                        if (codeLabel != null)
+                          StatusBadge(
+                            label: codeLabel,
+                            variant: StatusVariant.info,
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
-                if (codeLabel != null) ...[
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                    decoration: BoxDecoration(
-                      color: t.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                      border: Border.all(color: t.borderSubtle),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: t.surfaceSubtle,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: _metaPair('Field lead', store.merchandiserLead ?? 'Unassigned', t),
                     ),
-                    child: Text(
-                      codeLabel,
-                      style: AppText.mono.copyWith(fontSize: 11.0, color: t.textSecondary),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _metaPair('SMN contact', store.smnContact ?? 'Unassigned', t),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  store.contactPerson != null
+                      ? 'Manager: ${store.contactPerson}'
+                      : 'No branch manager listed',
+                  style: AppText.caption.copyWith(color: t.textMuted),
+                  softWrap: true,
+                ),
               ],
             ),
           ),
-          Divider(height: 1, color: t.borderSubtle),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 8),
-            child: Row(
-              children: [
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (store.contactPhone != null && store.contactPhone!.isNotEmpty) ...[
                 Expanded(
-                  child: _metaPair('Field lead', store.merchandiserLead ?? 'Unassigned', t),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _metaPair('SMN contact', store.smnContact ?? 'Unassigned', t),
-                ),
-              ],
-            ),
-          ),
-          Divider(height: 1, color: t.borderSubtle),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 2, 6, 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    store.contactPerson != null
-                        ? 'Manager: ${store.contactPerson}'
-                        : 'No manager listed',
-                    style: AppText.caption.copyWith(color: t.textMuted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (store.contactPhone != null && store.contactPhone!.isNotEmpty)
-                  IconButton(
-                    icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
-                    tooltip: 'Call store manager',
+                  child: AppButton.secondary(
+                    label: 'Call',
+                    icon: Icons.phone_rounded,
+                    height: 40,
                     onPressed: () async {
                       final cleanPhone = store.contactPhone!.replaceAll(RegExp(r'[^0-9+]'), '');
                       if (cleanPhone.isEmpty) {
@@ -377,15 +386,18 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                       }
                     },
                   ),
-                AppButton.text(
-                  label: 'Edit',
-                  icon: Icons.edit_outlined,
-                  autoWidth: true,
-                  height: 36,
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Edit store',
+                  icon: Icons.edit_rounded,
+                  height: 40,
                   onPressed: () => _openCreateOrEditStore(store),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),
@@ -396,13 +408,15 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppText.overline.copyWith(letterSpacing: 0.2, color: t.textMuted)),
-        const SizedBox(height: 1),
+        Text(label, style: AppText.caption.copyWith(color: t.textMuted)),
+        const SizedBox(height: 2),
         Text(
           value,
-          style: AppText.bodySmall.copyWith(color: t.textPrimary, fontWeight: FontWeight.w500),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+          style: AppText.bodySmall.copyWith(
+            color: t.textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+          softWrap: true,
         ),
       ],
     );

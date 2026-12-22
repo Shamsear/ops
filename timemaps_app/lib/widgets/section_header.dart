@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Quiet Swiss section header (no mandatory icon box or uppercase eyebrow kicker).
 class SectionHeader extends StatelessWidget {
   final IconData? icon;
   final Color? iconColor;
@@ -25,7 +24,6 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final effectiveSubtitle = subtitle;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -42,16 +40,14 @@ class SectionHeader extends StatelessWidget {
                   Text(
                     title,
                     style: AppText.title.copyWith(color: t.textPrimary),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                    softWrap: true,
                   ),
-                  if (effectiveSubtitle != null && effectiveSubtitle.isNotEmpty) ...[
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
                     const SizedBox(height: 2),
                     Text(
-                      effectiveSubtitle,
+                      subtitle!,
                       style: AppText.caption.copyWith(color: t.textMuted),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                      softWrap: true,
                     ),
                   ],
                 ],

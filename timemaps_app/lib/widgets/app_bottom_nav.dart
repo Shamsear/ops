@@ -13,7 +13,7 @@ class AppNavDestination {
   });
 }
 
-/// Docked flat Swiss hairline bottom navigation bar for compact widths (< 600dp).
+/// Modern borderless bottom navigation bar with soft shadow and rounded pill indicator.
 class AppBottomNav extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -32,9 +32,7 @@ class AppBottomNav extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: t.surface,
-        border: Border(
-          top: BorderSide(color: t.borderSubtle, width: 1.0),
-        ),
+        boxShadow: t.navShadow,
       ),
       child: NavigationBar(
         selectedIndex: currentIndex,
@@ -54,7 +52,7 @@ class AppBottomNav extends StatelessWidget {
   }
 }
 
-/// Docked flat Swiss hairline navigation rail for tablet/expanded widths (>= 600dp).
+/// Modern clean navigation rail for tablet/expanded widths (>= 600dp).
 class AppNavRail extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -73,9 +71,7 @@ class AppNavRail extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: t.surface,
-        border: BorderDirectional(
-          end: BorderSide(color: t.borderSubtle, width: 1.0),
-        ),
+        boxShadow: t.cardShadow,
       ),
       child: SafeArea(
         child: NavigationRail(

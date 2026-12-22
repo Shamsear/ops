@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Standard flat Swiss scaffold supporting both `body` and lazy `slivers`,
-/// pull-to-refresh, optional FAB, RTL-safe gutters, and no FittedBox title shrinking.
+/// Modern borderless scaffold with generous breathing room, no harsh AppBar rule,
+/// lazy sliver support, and wrapping-friendly title/subtitle.
 class AppScreenScaffold extends StatelessWidget {
   final String title;
   final String? subtitle;
@@ -46,7 +46,7 @@ class AppScreenScaffold extends StatelessWidget {
           SliverPadding(
             padding: EdgeInsetsDirectional.fromSTEB(
               horizontalGutter,
-              AppSpacing.sm,
+              AppSpacing.xs,
               horizontalGutter,
               bottomPadding,
             ),
@@ -56,7 +56,7 @@ class AppScreenScaffold extends StatelessWidget {
           SliverPadding(
             padding: EdgeInsetsDirectional.fromSTEB(
               horizontalGutter,
-              AppSpacing.sm,
+              AppSpacing.xs,
               horizontalGutter,
               bottomPadding,
             ),
@@ -84,16 +84,17 @@ class AppScreenScaffold extends StatelessWidget {
       );
     }
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final extraToolbarHeight = textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0;
+    final toolbarHeight = (subtitle != null ? 66.0 : 56.0) + extraToolbarHeight;
+
     return Scaffold(
       backgroundColor: t.canvas,
       appBar: AppBar(
         backgroundColor: t.canvas,
+        toolbarHeight: toolbarHeight,
         leading: leading,
         titleSpacing: leading != null ? 0 : horizontalGutter,
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: t.borderSubtle),
-        ),
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -102,21 +103,24 @@ class AppScreenScaffold extends StatelessWidget {
               title,
               style: AppText.titleLarge.copyWith(color: t.textPrimary),
               maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              overflow: TextOverflow.fade,
+              softWrap: false,
             ),
             if (subtitle != null)
-              Text(
-                subtitle!,
-                style: AppText.caption.copyWith(color: t.textMuted),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child: Text(
+                  subtitle!,
+                  style: AppText.caption.copyWith(color: t.textMuted),
+                  maxLines: 2,
+                ),
               ),
           ],
         ),
         actions: actions != null
             ? [
                 ...actions!,
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
               ]
             : null,
       ),

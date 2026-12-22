@@ -134,10 +134,14 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       if (photo != null && mounted) {
         _showSnack('Photo saved locally for ${store.storeName}. Cloud upload is not yet enabled.');
       }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
+      });
     } catch (_) {
-      if (mounted) {
-        _showSnack('Camera unavailable on this device.', isError: true);
-      }
+      if (mounted) _showSnack('Camera unavailable on this device.', isError: true);
     }
   }
 
@@ -268,15 +272,15 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            padding: const EdgeInsets.only(bottom: 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 AppCard(
                   child: Row(
                     children: [
-                      InitialsAvatar(name: widget.supervisor.name, size: 42),
-                      const SizedBox(width: AppSpacing.md),
+                      InitialsAvatar(name: widget.supervisor.name, size: 46),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -284,9 +288,9 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                             Text(
                               widget.supervisor.name,
                               style: AppText.title.copyWith(color: t.textPrimary),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              softWrap: true,
                             ),
+                            const SizedBox(height: 2),
                             Text(
                               formatRoleLabel(widget.supervisor.role),
                               style: AppText.caption.copyWith(color: t.textMuted),
@@ -302,30 +306,39 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: 12),
                 KpiStrip(
                   items: [
-                    KpiStripItem(label: 'My stores', value: '${_myStores.length}'),
+                    KpiStripItem(label: 'Stores', value: '${_myStores.length}'),
                     KpiStripItem(
                       label: 'Drops due',
                       value: '${_myDrops.where((d) => d.status != 'DELIVERED').length}',
-                      valueColor: _myDrops.any((d) => d.status != 'DELIVERED') ? t.warning : t.textPrimary,
+                      valueColor:
+                          _myDrops.any((d) => d.status != 'DELIVERED') ? t.warning : t.textPrimary,
                     ),
                     KpiStripItem(
                       label: 'Collections',
                       value: '${_myCollections.where((c) => c.status != 'COLLECTED').length}',
-                      valueColor:
-                          _myCollections.any((c) => c.status != 'COLLECTED') ? t.accent : t.textPrimary,
+                      valueColor: _myCollections.any((c) => c.status != 'COLLECTED')
+                          ? t.accent
+                          : t.textPrimary,
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.md),
-                TabBar(
-                  controller: _tabController,
-                  tabs: [
-                    Tab(text: 'Inspections (${_myStores.length})'),
-                    Tab(text: 'Logistics (${_myDrops.length + _myCollections.length})'),
-                  ],
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: t.surfaceSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: TabBar(
+                    controller: _tabController,
+                    tabs: [
+                      Tab(text: 'Inspections (${_myStores.length})'),
+                      Tab(text: 'Logistics (${_myDrops.length + _myCollections.length})'),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -335,10 +348,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
           const SliverToBoxAdapter(child: AppSkeletonList(count: 3))
         else if (_loadError != null)
           SliverToBoxAdapter(
-            child: EmptyState.error(
-              message: _loadError!,
-              onRetry: _loadSupervisorData,
-            ),
+            child: EmptyState.error(message: _loadError!, onRetry: _loadSupervisorData),
           )
         else if (_tabController.index == 0)
           ..._buildStoresSlivers(t)
@@ -364,7 +374,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     return [
       SliverList.separated(
         itemCount: _myStores.length,
-        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (ctx, i) => _buildSupervisorStoreCard(_myStores[i], t),
       ),
     ];
@@ -377,7 +387,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
         SectionHeader(
           title: 'POSM drop-offs',
           subtitle: '${_myDrops.length} scheduled today',
-          bottomGap: 8,
+          bottomGap: 10,
         ),
         if (_myDrops.isEmpty)
           AppCard.flat(
@@ -391,7 +401,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
             final isDelivered = drop.status == 'DELIVERED';
             final isPending = _pendingDropIds.contains(drop.id);
             return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              padding: const EdgeInsets.only(bottom: 12),
               child: AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -406,12 +416,13 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                               Text(
                                 drop.storeName,
                                 style: AppText.title.copyWith(color: t.textPrimary),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                                softWrap: true,
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 '${drop.projectName} · ${drop.scheduledDate}',
                                 style: AppText.caption.copyWith(color: t.textMuted),
+                                softWrap: true,
                               ),
                             ],
                           ),
@@ -420,7 +431,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                         StatusBadge.fromStatus(drop.status),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     Text(
                       drop.itemsManifest.isNotEmpty
                           ? drop.itemsManifest
@@ -428,10 +439,10 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                       style: AppText.bodySmall.copyWith(color: t.textSecondary),
                     ),
                     if (!isDelivered) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       AppButton(
                         label: isPending ? 'Updating...' : 'Confirm delivery',
-                        icon: Icons.check_circle_outline_rounded,
+                        icon: Icons.check_circle_rounded,
                         loading: isPending,
                         onPressed: isPending ? null : () => _confirmMarkDropDelivered(drop),
                       ),
@@ -445,7 +456,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
         SectionHeader(
           title: 'Stand collections',
           subtitle: '${_myCollections.length} scheduled today',
-          bottomGap: 8,
+          bottomGap: 10,
         ),
         if (_myCollections.isEmpty)
           AppCard.flat(
@@ -459,7 +470,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
             final isCollected = col.status == 'COLLECTED';
             final isPending = _pendingCollectionIds.contains(col.id);
             return Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              padding: const EdgeInsets.only(bottom: 12),
               child: AppCard(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -474,12 +485,13 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                               Text(
                                 col.storeName,
                                 style: AppText.title.copyWith(color: t.textPrimary),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
+                                softWrap: true,
                               ),
+                              const SizedBox(height: 2),
                               Text(
                                 '${col.projectName} · ${col.scheduledDate}',
                                 style: AppText.caption.copyWith(color: t.textMuted),
+                                softWrap: true,
                               ),
                             ],
                           ),
@@ -489,17 +501,17 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                       ],
                     ),
                     if (col.itemsToCollect.isNotEmpty) ...[
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 10),
                       Text(
                         col.itemsToCollect,
                         style: AppText.bodySmall.copyWith(color: t.textSecondary),
                       ),
                     ],
                     if (!isCollected) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       AppButton(
                         label: isPending ? 'Updating...' : 'Confirm retrieval',
-                        icon: Icons.check_circle_outline_rounded,
+                        icon: Icons.check_circle_rounded,
                         loading: isPending,
                         onPressed: isPending ? null : () => _confirmMarkCollectionComplete(col),
                       ),
@@ -513,124 +525,141 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     );
   }
 
+  // Dedicated action row under store header so store names NEVER truncate!
   Widget _buildSupervisorStoreCard(LiveStoreHub store, AppTokens t) {
     return AppCard(
-      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 6, 8),
-            child: Row(
-              children: [
-                InitialsAvatar(name: store.retailer, size: 36),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        store.storeName,
-                        style: AppText.title.copyWith(color: t.textPrimary),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Text(
-                        '${store.retailer} · ${store.emirate}',
-                        style: AppText.caption.copyWith(color: t.textMuted),
-                      ),
-                    ],
-                  ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InitialsAvatar(name: store.retailer, size: 42),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      store.storeName,
+                      style: AppText.title.copyWith(color: t.textPrimary),
+                      softWrap: true,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${store.retailer} · ${store.emirate}',
+                      style: AppText.caption.copyWith(color: t.textMuted),
+                      softWrap: true,
+                    ),
+                  ],
                 ),
-                IconButton(
-                  icon: Icon(Icons.camera_alt_outlined, size: 20, color: t.textSecondary),
-                  tooltip: 'Capture stand photo',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Photo',
+                  icon: Icons.camera_alt_rounded,
+                  height: 38,
                   onPressed: () => _captureStandPhoto(store),
                 ),
-                IconButton(
-                  icon: Icon(Icons.phone_outlined, size: 19, color: t.textSecondary),
-                  tooltip: (store.storeContactPhone?.trim().isNotEmpty ?? false)
-                      ? 'Call store'
-                      : 'Call supervisor',
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Call',
+                  icon: Icons.phone_rounded,
+                  height: 38,
                   onPressed: () => _makeCall(
                     (store.storeContactPhone?.trim().isNotEmpty ?? false)
                         ? store.storeContactPhone!
                         : store.supervisorPhone,
                   ),
                 ),
-                IconButton(
-                  icon: Icon(Icons.chat_bubble_outline_rounded, size: 19, color: t.success),
-                  tooltip: (store.storeContactPhone?.trim().isNotEmpty ?? false)
-                      ? 'WhatsApp store'
-                      : 'WhatsApp supervisor',
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Chat',
+                  icon: Icons.chat_bubble_rounded,
+                  height: 38,
                   onPressed: () => _openWhatsApp(
                     (store.storeContactPhone?.trim().isNotEmpty ?? false)
                         ? store.storeContactPhone!
                         : store.supervisorPhone,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
           for (final proj in store.projects) ...[
-            Divider(height: 1, color: t.borderSubtle),
-            Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 6, 8),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: t.surfaceSubtle,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
                     proj.projectName,
                     style: AppText.label.copyWith(color: t.accent),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    softWrap: true,
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 8),
                   for (final p in proj.promoters)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                p.promoterName,
-                                style: AppText.bodyBold.copyWith(color: t.textPrimary),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              Text(
-                                '${formatShiftRange(p.startTime, p.endTime)}'
-                                '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
-                                style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                          ),
-                        ),
-                        AppButton.text(
-                          label: 'Audit',
-                          icon: Icons.star_outline_rounded,
-                          autoWidth: true,
-                          height: 36,
-                          onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PromoterAuditPage(
-                                  promoterId: p.promoterId,
-                                  promoterName: p.promoterName,
-                                  promoterPhone: p.promoterPhone,
-                                  projectId: proj.projectId,
-                                  storeId: store.storeId,
-                                  storeName: store.storeName,
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.promoterName,
+                                  style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                  softWrap: true,
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+                                Text(
+                                  '${formatShiftRange(p.startTime, p.endTime)}'
+                                  '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
+                                  style: AppText.mono.copyWith(fontSize: 12, color: t.textMuted),
+                                  softWrap: true,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          AppButton.text(
+                            label: 'Audit',
+                            icon: Icons.star_rounded,
+                            autoWidth: true,
+                            height: 36,
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => PromoterAuditPage(
+                                    promoterId: p.promoterId,
+                                    promoterName: p.promoterName,
+                                    promoterPhone: p.promoterPhone,
+                                    projectId: proj.projectId,
+                                    storeId: store.storeId,
+                                    storeName: store.storeName,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                 ],
               ),

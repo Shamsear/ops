@@ -41,14 +41,14 @@ class AppDateField extends StatelessWidget {
           const SizedBox(height: 6),
         ],
         Material(
-          color: t.surface,
+          color: t.surfaceSubtle,
           borderRadius: BorderRadius.circular(AppRadius.sm),
           child: InkWell(
             onTap: () async {
               final now = DateTime.now();
               final fDate = firstDate ?? now.subtract(const Duration(days: 365));
               final lDate = lastDate ?? now.add(const Duration(days: 365 * 2));
-              final initial = (value ?? now);
+              final initial = value ?? now;
               final clampedInitial = initial.isBefore(fDate)
                   ? fDate
                   : (initial.isAfter(lDate) ? lDate : initial);
@@ -58,20 +58,15 @@ class AppDateField extends StatelessWidget {
                 firstDate: fDate,
                 lastDate: lDate,
               );
-              if (picked != null) {
-                onChanged(picked);
-              }
+              if (picked != null) onChanged(picked);
             },
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: Container(
               constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-              padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(AppRadius.sm),
-                border: Border.all(
-                  color: hasError ? t.danger : t.borderSubtle,
-                  width: 1.0,
-                ),
+                border: hasError ? Border.all(color: t.danger, width: 1.2) : null,
               ),
               child: Row(
                 children: [
@@ -81,11 +76,9 @@ class AppDateField extends StatelessWidget {
                     child: Text(
                       display,
                       style: AppText.mono.copyWith(
-                        fontSize: 13.0,
+                        fontSize: 13.5,
                         color: hasValue ? t.textPrimary : t.textMuted,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   Icon(Icons.keyboard_arrow_down_rounded, color: t.textMuted, size: 20),
@@ -96,10 +89,7 @@ class AppDateField extends StatelessWidget {
         ),
         if (hasError) ...[
           const SizedBox(height: 5),
-          Text(
-            errorText!,
-            style: AppText.caption.copyWith(color: t.danger),
-          ),
+          Text(errorText!, style: AppText.caption.copyWith(color: t.danger)),
         ],
       ],
     );

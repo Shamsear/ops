@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_card.dart';
 
-/// Flat Swiss KPI tile (>= 11sp text, zero FittedBox, RTL-safe).
+/// Modern borderless KPI tile (>= 11.5sp text, zero truncation, RTL-safe).
 class KpiTile extends StatelessWidget {
   final String label;
   final String value;
@@ -47,16 +47,22 @@ class KpiTile extends StatelessWidget {
     if (isHorizontal) {
       return AppCard(
         onTap: onTap,
-        padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
         color: isSelected ? t.accentSoft : t.surface,
-        border: BorderSide(
-          color: isSelected ? t.accent : t.borderSubtle,
-          width: isSelected ? 1.5 : 1.0,
-        ),
+        isFlat: isSelected,
+        border: isSelected ? BorderSide(color: t.accent.withOpacity(0.35), width: 1.5) : null,
         child: Row(
           children: [
-            Icon(icon, size: 18, color: isSelected ? t.accent : fgIcon),
-            const SizedBox(width: 10),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: (isSelected ? t.accent : fgIcon).withOpacity(0.10),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, size: 18, color: isSelected ? t.accent : fgIcon),
+            ),
+            const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,15 +71,12 @@ class KpiTile extends StatelessWidget {
                 children: [
                   Text(
                     value,
-                    style: AppText.display.copyWith(fontSize: 18, color: t.textPrimary),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    style: AppText.display.copyWith(fontSize: 20, color: t.textPrimary),
                   ),
                   Text(
                     label,
-                    style: AppText.caption.copyWith(color: t.textMuted),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    style: AppText.caption.copyWith(color: t.textSecondary),
+                    softWrap: true,
                   ),
                 ],
               ),
@@ -83,7 +86,7 @@ class KpiTile extends StatelessWidget {
               Text(
                 delta!,
                 style: AppText.mono.copyWith(
-                  fontSize: 11.0,
+                  fontSize: 11.5,
                   color: (isPositive ?? true) ? t.success : t.danger,
                 ),
               ),
@@ -95,12 +98,10 @@ class KpiTile extends StatelessWidget {
 
     return AppCard(
       onTap: onTap,
-      padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
       color: isSelected ? t.accentSoft : t.surface,
-      border: BorderSide(
-        color: isSelected ? t.accent : t.borderSubtle,
-        width: isSelected ? 1.5 : 1.0,
-      ),
+      isFlat: isSelected,
+      border: isSelected ? BorderSide(color: t.accent.withOpacity(0.35), width: 1.5) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -108,30 +109,35 @@ class KpiTile extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(icon, size: 16, color: isSelected ? t.accent : fgIcon),
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: (isSelected ? t.accent : fgIcon).withOpacity(0.10),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, size: 16, color: isSelected ? t.accent : fgIcon),
+              ),
               if (delta != null)
                 Text(
                   delta!,
                   style: AppText.mono.copyWith(
-                    fontSize: 11.0,
+                    fontSize: 11.5,
                     color: (isPositive ?? true) ? t.success : t.danger,
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             value,
-            style: AppText.display.copyWith(fontSize: 20, color: t.textPrimary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            style: AppText.display.copyWith(fontSize: 22, color: t.textPrimary),
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: AppText.caption.copyWith(color: t.textMuted),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
+            style: AppText.caption.copyWith(color: t.textSecondary),
+            softWrap: true,
           ),
         ],
       ),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Monochrome warm-stone initials badge (eliminates noisy per-retailer rainbow hues).
+/// Soft modern squircle initials avatar (borderless subtle tint).
 class InitialsAvatar extends StatelessWidget {
   final String name;
   final double size;
@@ -11,7 +11,7 @@ class InitialsAvatar extends StatelessWidget {
   const InitialsAvatar({
     super.key,
     required this.name,
-    this.size = 36.0,
+    this.size = 38.0,
     this.foregroundColor,
     this.backgroundColor,
   });
@@ -26,17 +26,16 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final bg = backgroundColor ?? t.surfaceSubtle;
-    final fg = foregroundColor ?? t.textSecondary;
-    final fontSize = (size * 0.36).clamp(11.0, 20.0);
+    final bg = backgroundColor ?? t.accentSoft;
+    final fg = foregroundColor ?? t.accent;
+    final fontSize = (size * 0.36).clamp(11.5, 18.0);
 
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(color: t.borderSubtle, width: 1.0),
+        borderRadius: BorderRadius.circular(size * 0.32),
       ),
       child: Center(
         child: Text(
