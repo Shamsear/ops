@@ -48,10 +48,10 @@ class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
     required this.child,
-    this.borderRadius = 29.0,
+    this.borderRadius = 30.0,
     this.padding,
-    this.blurSigma = 8.0,
-    this.refractStrength = 10.0,
+    this.blurSigma = 14.0,
+    this.refractStrength = 12.0,
     this.useShader = true,
     this.showShadow = true,
     this.tintOverride,
@@ -145,16 +145,16 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                   end: Alignment.bottomCenter,
                   colors: isDark
                       ? [
-                          Colors.white.withValues(alpha: 0.16),
-                          Colors.white.withValues(alpha: 0.03),
+                          Colors.white.withValues(alpha: 0.14),
+                          Colors.white.withValues(alpha: 0.02),
                           Colors.transparent,
-                          Colors.white.withValues(alpha: 0.05),
+                          Colors.white.withValues(alpha: 0.04),
                         ]
                       : [
-                          Colors.white.withValues(alpha: 0.62),
-                          Colors.white.withValues(alpha: 0.08),
+                          Colors.white.withValues(alpha: 0.42),
+                          Colors.white.withValues(alpha: 0.06),
                           Colors.transparent,
-                          Colors.white.withValues(alpha: 0.22),
+                          Colors.white.withValues(alpha: 0.14),
                         ],
                   stops: const [0.0, 0.28, 0.72, 1.0],
                 ),
@@ -194,8 +194,8 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       s.setFloat(3, 0.0);
       s.setFloat(4, widget.borderRadius);
       s.setFloat(5, widget.refractStrength);
-      // Light optical tint only so background content reads clearly like wet glass.
-      s.setFloat(6, isDark ? 0.26 : 0.34);
+      // Balanced optical tint keeps scrolled text softly diffused while labels stay sharp.
+      s.setFloat(6, isDark ? 0.56 : 0.62);
       s.setFloat(7, tintColor.r);
       s.setFloat(8, tintColor.g);
       s.setFloat(9, tintColor.b);

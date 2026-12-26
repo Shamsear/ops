@@ -213,36 +213,36 @@ abstract final class AppColors {
     final c = chain.toLowerCase();
     if (c.contains('lulu') || c.contains('emke')) {
       return dark
-          ? (const Color(0xFF14221D), const Color(0xFF6EE7B7))
+          ? (const Color(0xFF1E332C), const Color(0xFF57C292))
           : (const Color(0xFFECFDF5), const Color(0xFF047857));
     }
     if (c.contains('carrefour') || c.contains('maf')) {
       return dark
-          ? (const Color(0xFF151E2C), const Color(0xFF93B4E8))
+          ? (const Color(0xFF212D40), const Color(0xFF8CB4EC))
           : (const Color(0xFFEFF4FC), const Color(0xFF1E40AF));
     }
     if (c.contains('union')) {
       return dark
-          ? (const Color(0xFF28181A), const Color(0xFFFCA5A5))
+          ? (const Color(0xFF362225), const Color(0xFFE88282))
           : (const Color(0xFFFEF2F2), const Color(0xFFB91C1C));
     }
     if (c.contains('spinneys') || c.contains('waitrose')) {
       return dark
-          ? (const Color(0xFF132222), const Color(0xFF5EEAD4))
+          ? (const Color(0xFF1D3232), const Color(0xFF64C9C0))
           : (const Color(0xFFF0FDFA), const Color(0xFF0F766E));
     }
     if (c.contains('nesto')) {
       return dark
-          ? (const Color(0xFF261E13), const Color(0xFFFCD34D))
+          ? (const Color(0xFF342A1B), const Color(0xFFE6B15C))
           : (const Color(0xFFFFFBEB), const Color(0xFFA14807));
     }
     if (c.contains('choithrams') || c.contains('grandiose')) {
       return dark
-          ? (const Color(0xFF1E1C28), const Color(0xFFC4B5FD))
+          ? (const Color(0xFF2A2738), const Color(0xFFB8AEE8))
           : (const Color(0xFFF5F3FF), const Color(0xFF5B21B6));
     }
     return dark
-        ? (const Color(0xFF222226), const Color(0xFFD4D4D8))
+        ? (const Color(0xFF2E333E), const Color(0xFFCFD5E0))
         : (surfaceMuted, textSecondary);
   }
 }
@@ -433,9 +433,9 @@ class AppTheme {
     warningSoft: Color(0xFFFFFBEB),
     danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEF2F2),
-    glassTint: Color(0x6EFFFFFF),
+    glassTint: Color(0xA8FFFFFF),
     glassRimTop: Color(0xF5FFFFFF),
-    glassRimBottom: Color(0x28000000),
+    glassRimBottom: Color(0x2A000000),
     auraPrimary: Color(0x00000000),
     auraSecondary: Color(0x00000000),
     cardHairline: Color(0x0A000000),
@@ -443,38 +443,46 @@ class AppTheme {
     navShadow: AppShadows.raised,
   );
 
+  // Elevated warm-slate graphite dark mode (calm, layered, human — never OLED pitch-black).
   static const AppTokens darkTokens = AppTokens(
-    canvas: Color(0xFF0A0A0B),
-    surface: Color(0xFF141416),
-    surfaceSubtle: Color(0xFF1D1D20),
-    surfacePressed: Color(0xFF28282C),
-    borderSubtle: Color(0xFF232326),
-    borderStrong: Color(0xFF3A3A40),
-    textPrimary: Color(0xFFF4F4F5),
-    textSecondary: Color(0xFFA1A1AA),
-    textMuted: Color(0xFF8C8C96),
-    inkPrimary: Color(0xFFF4F4F5),
-    onInkPrimary: Color(0xFF0A0A0B),
-    accent: Color(0xFF93B4E8),
-    onAccent: Color(0xFF0A0A0B),
-    accentSoft: Color(0xFF1A2230),
-    success: Color(0xFF6EE7B7),
-    successSoft: Color(0xFF10261F),
-    warning: Color(0xFFFCD34D),
-    warningSoft: Color(0xFF291F0E),
-    danger: Color(0xFFFCA5A5),
-    dangerSoft: Color(0xFF2D1517),
-    glassTint: Color(0x5A141417),
-    glassRimTop: Color(0x5CFFFFFF),
-    glassRimBottom: Color(0x18FFFFFF),
+    canvas: Color(0xFF1C1F26),
+    surface: Color(0xFF252932),
+    surfaceSubtle: Color(0xFF2E333E),
+    surfacePressed: Color(0xFF373D4A),
+    borderSubtle: Color(0xFF353B48),
+    borderStrong: Color(0xFF485060),
+    textPrimary: Color(0xFFF1F3F7),
+    textSecondary: Color(0xFFBCC4D2),
+    textMuted: Color(0xFF949DB0),
+    inkPrimary: Color(0xFFF1F3F7),
+    onInkPrimary: Color(0xFF1C1F26),
+    accent: Color(0xFF6FA3EF),
+    onAccent: Color(0xFF12161E),
+    accentSoft: Color(0xFF243146),
+    success: Color(0xFF57C292),
+    successSoft: Color(0xFF1D322C),
+    warning: Color(0xFFE6B15C),
+    warningSoft: Color(0xFF342A1B),
+    danger: Color(0xFFE88282),
+    dangerSoft: Color(0xFF362124),
+    glassTint: Color(0xA62A2F3A),
+    glassRimTop: Color(0x80FFFFFF),
+    glassRimBottom: Color(0x24FFFFFF),
     auraPrimary: Color(0x00000000),
     auraSecondary: Color(0x00000000),
-    cardHairline: Color(0x10FFFFFF),
-    cardShadow: <BoxShadow>[],
+    cardHairline: Color(0x14FFFFFF),
+    cardShadow: <BoxShadow>[
+      BoxShadow(
+        color: Color(0x2E000000),
+        blurRadius: 14,
+        spreadRadius: -2,
+        offset: Offset(0, 4),
+      ),
+    ],
     navShadow: <BoxShadow>[
       BoxShadow(
-        color: Color(0x88000000),
-        blurRadius: 24,
+        color: Color(0x66000000),
+        blurRadius: 22,
         offset: Offset(0, 8),
       ),
     ],
@@ -500,7 +508,7 @@ class AppTheme {
         secondaryContainer: t.accentSoft,
         onSecondaryContainer: t.accent,
         error: t.danger,
-        onError: isDark ? const Color(0xFF09090B) : Colors.white,
+        onError: isDark ? const Color(0xFF1C1F26) : Colors.white,
         surface: t.surface,
         onSurface: t.textPrimary,
         onSurfaceVariant: t.textSecondary,

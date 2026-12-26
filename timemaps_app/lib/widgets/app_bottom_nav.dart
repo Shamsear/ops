@@ -40,8 +40,8 @@ class AppBottomNav extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final compact = width < 350;
-    final capsuleHeight = compact ? 56.0 : 58.0;
-    final orbSize = compact ? 50.0 : 52.0;
+    final capsuleHeight = compact ? 58.0 : 62.0;
+    final orbSize = compact ? 50.0 : 54.0;
 
     return RepaintBoundary(
       child: Padding(
@@ -57,9 +57,9 @@ class AppBottomNav extends StatelessWidget {
             Expanded(
               child: LiquidGlassSurface(
                 borderRadius: capsuleHeight / 2,
-                blurSigma: 8, // Fast low-sigma fallback when shader unsupported
-                useShader: true, // Single-pass crystal-clear optical refraction on Impeller
-                refractStrength: 10.0,
+                blurSigma: 14, // Readable fallback blur when shader unsupported
+                useShader: true, // Single-pass optical refraction + micro-diffusion on Impeller
+                refractStrength: 12.0,
                 padding: const EdgeInsets.all(4),
                 child: SizedBox(
                   height: capsuleHeight - 8,
@@ -87,20 +87,35 @@ class AppBottomNav extends StatelessWidget {
                                   end: Alignment.bottomCenter,
                                   colors: isDark
                                       ? [
-                                          Colors.white.withValues(alpha: 0.24),
+                                          Colors.white.withValues(alpha: 0.22),
                                           Colors.white.withValues(alpha: 0.08),
                                         ]
                                       : [
-                                          Colors.white.withValues(alpha: 0.88),
-                                          Colors.white.withValues(alpha: 0.48),
+                                          Colors.white.withValues(alpha: 0.94),
+                                          Colors.white.withValues(alpha: 0.66),
                                         ],
                                 ),
                                 border: Border.all(
                                   color: isDark
-                                      ? Colors.white.withValues(alpha: 0.22)
-                                      : Colors.white.withValues(alpha: 0.90),
-                                  width: 0.8,
+                                      ? Colors.white.withValues(alpha: 0.26)
+                                      : Colors.white.withValues(alpha: 0.95),
+                                  width: 0.9,
                                 ),
+                                boxShadow: isDark
+                                    ? const [
+                                        BoxShadow(
+                                          color: Color(0x28000000),
+                                          blurRadius: 8,
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ]
+                                    : const [
+                                        BoxShadow(
+                                          color: Color(0x14000000),
+                                          blurRadius: 8,
+                                          offset: Offset(0, 2),
+                                        ),
+                                      ],
                               ),
                             ),
                           ),
@@ -182,7 +197,10 @@ class _GlassNavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final fg = selected ? t.textPrimary : t.textSecondary;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fg = selected
+        ? t.textPrimary
+        : t.textPrimary.withValues(alpha: isDark ? 0.78 : 0.70);
 
     return Semantics(
       button: true,
@@ -201,10 +219,10 @@ class _GlassNavItem extends StatelessWidget {
               children: [
                 Icon(
                   selected ? destination.activeIcon : destination.icon,
-                  size: compact ? 19 : 20,
+                  size: compact ? 19 : 21,
                   color: fg,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 Flexible(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
@@ -213,7 +231,7 @@ class _GlassNavItem extends StatelessWidget {
                       maxLines: 1,
                       style: AppText.caption.copyWith(
                         fontSize: 11.5,
-                        fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                         color: fg,
                         height: 1.05,
                       ),
