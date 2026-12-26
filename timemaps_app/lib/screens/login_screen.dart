@@ -354,7 +354,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               trigger: _errorShakeCount,
                               child: LiquidGlassSurface(
                                 borderRadius: 28,
-                                blurSigma: 24,
+                                blurSigma: 10,
                                 refractStrength: 10,
                                 padding: const EdgeInsets.all(22),
                                 child: AutofillGroup(

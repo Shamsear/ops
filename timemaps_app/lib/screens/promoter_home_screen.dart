@@ -275,11 +275,11 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
         ),
       ],
       floatingBottom: hasShift
-          ? LiquidGlassSurface(
-              borderRadius: 0,
-              blurSigma: 22,
-              refractStrength: 0,
-              useShader: false,
+          ? Container(
+              decoration: BoxDecoration(
+                color: t.surface,
+                border: Border(top: BorderSide(color: t.borderSubtle, width: 0.8)),
+              ),
               padding: EdgeInsetsDirectional.fromSTEB(
                 AppSpacing.screenH,
                 AppSpacing.md,

@@ -97,26 +97,23 @@ class AppCard extends StatelessWidget {
         : (isFlat ? null : Border.all(color: t.cardHairline, width: 0.8));
 
     if (onTap != null) {
-      return PressScale(
-        scale: AppMotion.cardPressScaleValue,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          border: effectiveBorder,
+          boxShadow: isFlat ? const <BoxShadow>[] : t.cardShadow,
+        ),
+        child: Material(
+          color: cardColor,
+          borderRadius: borderRadius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              AppHaptics.tick();
+              onTap!();
+            },
             borderRadius: borderRadius,
-            border: effectiveBorder,
-            boxShadow: isFlat ? const <BoxShadow>[] : t.cardShadow,
-          ),
-          child: Material(
-            color: cardColor,
-            borderRadius: borderRadius,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: () {
-                AppHaptics.tick();
-                onTap!();
-              },
-              borderRadius: borderRadius,
-              child: Padding(padding: padding, child: child),
-            ),
+            child: Padding(padding: padding, child: child),
           ),
         ),
       );

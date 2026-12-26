@@ -321,9 +321,12 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InitialsAvatar(
-                name: badge.retailer.isNotEmpty ? badge.retailer : badge.promoterName,
+                name: badge.storeName.toLowerCase().contains('lulu')
+                    ? 'Lulu'
+                    : (badge.retailer.isNotEmpty ? badge.retailer : badge.promoterName),
+                brandKey: badge.storeName,
                 size: 42,
-                useBrandColor: badge.retailer.isNotEmpty,
+                useBrandColor: badge.retailer.isNotEmpty || badge.storeName.isNotEmpty,
               ),
               const SizedBox(width: 12),
               Expanded(

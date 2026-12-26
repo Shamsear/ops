@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
-import 'liquid_glass_surface.dart';
 
-/// 2026 two-layer scaffold: subtle atmospheric aura backdrop, scroll-linked
-/// collapsing Liquid Glass top header, RepaintBoundary-isolated scroll body,
-/// and generous bottom clearance for the floating glass navigation capsule.
+/// Performance-first 120Hz scaffold:
+/// - ZERO live BackdropFilter blur across the AppBar while scrolling
+/// - ValueNotifier-scoped header divider avoids rebuilding the entire CustomScrollView on scroll
+/// - Platform-native scroll physics (snappy clamping/stretch on Android, bounce on iOS)
 class AppScreenScaffold extends StatefulWidget {
   final String title;
   final String? subtitle;
@@ -39,7 +39,13 @@ class AppScreenScaffold extends StatefulWidget {
 }
 
 class _AppScreenScaffoldState extends State<AppScreenScaffold> {
-  bool _scrolled = false;
+  final ValueNotifier<bool> _scrolled = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _scrolled.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -52,16 +58,16 @@ class _AppScreenScaffoldState extends State<AppScreenScaffold> {
     final Widget scrollContent = NotificationListener<ScrollNotification>(
       onNotification: (n) {
         if (n.depth == 0) {
-          final isNowScrolled = n.metrics.pixels > 16;
-          if (isNowScrolled != _scrolled) {
-            setState(() => _scrolled = isNowScrolled);
+          final isNowScrolled = n.metrics.pixels > 8;
+          if (isNowScrolled != _scrolled.value) {
+            _scrolled.value = isNowScrolled;
           }
         }
         return false;
       },
       child: RepaintBoundary(
         child: CustomScrollView(
-          physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             if (widget.slivers != null)
               SliverPadding(
@@ -100,7 +106,7 @@ class _AppScreenScaffoldState extends State<AppScreenScaffold> {
 
     if (widget.onRefresh != null) {
       wrappedBody = RefreshIndicator(
-        color: t.accent,
+        color: t.inkPrimary,
         backgroundColor: t.surface,
         onRefresh: () async {
           AppHaptics.light();
@@ -112,81 +118,70 @@ class _AppScreenScaffoldState extends State<AppScreenScaffold> {
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final extraToolbarHeight = textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0;
-    final toolbarHeight = (widget.subtitle != null ? 68.0 : 58.0) + extraToolbarHeight;
+    final toolbarHeight = (widget.subtitle != null ? 66.0 : 56.0) + extraToolbarHeight;
 
-    final barContent = AppBar(
-      backgroundColor: Colors.transparent,
-      toolbarHeight: toolbarHeight,
-      leading: widget.leading,
-      titleSpacing: widget.leading != null ? 0 : horizontalGutter,
-      title: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            widget.title,
-            style: (_scrolled ? AppText.titleLarge : AppText.titleLarge.copyWith(fontSize: 24.0))
-                .copyWith(color: t.textPrimary),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            softWrap: false,
-          ),
-          if (widget.subtitle != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Text(
-                widget.subtitle!,
-                style: AppText.caption.copyWith(color: t.textMuted),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+    final appBarWidget = PreferredSize(
+      preferredSize: Size.fromHeight(toolbarHeight),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _scrolled,
+        builder: (context, isScrolled, _) {
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: t.canvas,
+              border: Border(
+                bottom: BorderSide(
+                  color: isScrolled ? t.borderSubtle : Colors.transparent,
+                  width: 0.8,
+                ),
               ),
             ),
-        ],
-      ),
-      actions: widget.actions != null
-          ? [
-              ...widget.actions!,
-              const SizedBox(width: 6),
-            ]
-          : null,
-    );
-
-    final PreferredSizeWidget appBarWidget = PreferredSize(
-      preferredSize: Size.fromHeight(toolbarHeight),
-      child: AnimatedContainer(
-        duration: AppMotion.duration(context, const Duration(milliseconds: 220)),
-        curve: AppMotion.easeOutStrong,
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(
-              color: _scrolled ? t.borderSubtle.withValues(alpha: 0.7) : Colors.transparent,
-              width: 0.8,
+            child: AppBar(
+              backgroundColor: Colors.transparent,
+              toolbarHeight: toolbarHeight,
+              leading: widget.leading,
+              titleSpacing: widget.leading != null ? 0 : horizontalGutter,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppText.titleLarge.copyWith(fontSize: 23.0, color: t.textPrimary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                  ),
+                  if (widget.subtitle != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 1),
+                      child: Text(
+                        widget.subtitle!,
+                        style: AppText.caption.copyWith(color: t.textMuted),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+              actions: widget.actions != null
+                  ? [
+                      ...widget.actions!,
+                      const SizedBox(width: 6),
+                    ]
+                  : null,
             ),
-          ),
-        ),
-        child: _scrolled
-            ? LiquidGlassSurface(
-                borderRadius: 0,
-                blurSigma: 20,
-                refractStrength: 0.0,
-                useShader: false, // Clean ultra-fast frosted bar for scrolling header
-                showShadow: false,
-                child: barContent,
-              )
-            : barContent,
+          );
+        },
       ),
     );
 
     return Scaffold(
       backgroundColor: t.canvas,
-      extendBodyBehindAppBar: false,
       appBar: appBarWidget,
-      body: AtmosphericBackdrop(
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: wrappedBody,
-        ),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: wrappedBody,
       ),
       floatingActionButton: widget.floatingActionButton,
       bottomNavigationBar: widget.floatingBottom,

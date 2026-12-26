@@ -233,7 +233,12 @@ class OperatorHeaderButton extends StatelessWidget {
           );
         }
       },
-      icon: InitialsAvatar(name: name, size: 32),
+      icon: InitialsAvatar(
+        name: name,
+        size: 32,
+        backgroundColor: context.tokens.surfaceSubtle,
+        foregroundColor: context.tokens.textPrimary,
+      ),
     );
   }
 }

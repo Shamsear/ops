@@ -188,9 +188,6 @@ class StatusBadge extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: fg,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(color: fg.withValues(alpha: 0.40), blurRadius: 5),
-                  ],
                 ),
               ),
             const SizedBox(width: 6),
@@ -267,38 +264,40 @@ class _PulsingDotState extends State<_PulsingDot> with SingleTickerProviderState
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: 8.0,
-      height: 8.0,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          final t = _controller.value;
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              Transform.scale(
-                scale: 1.0 + t * 1.4,
-                child: Container(
+    return RepaintBoundary(
+      child: SizedBox(
+        width: 8.0,
+        height: 8.0,
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) {
+            final t = _controller.value;
+            return Stack(
+              alignment: Alignment.center,
+              children: [
+                Transform.scale(
+                  scale: 1.0 + t * 1.4,
+                  child: Container(
+                    width: 6.0,
+                    height: 6.0,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: widget.color.withValues(alpha: (1.0 - t) * 0.45),
+                    ),
+                  ),
+                ),
+                Container(
                   width: 6.0,
                   height: 6.0,
                   decoration: BoxDecoration(
+                    color: widget.color,
                     shape: BoxShape.circle,
-                    color: widget.color.withValues(alpha: (1.0 - t) * 0.45),
                   ),
                 ),
-              ),
-              Container(
-                width: 6.0,
-                height: 6.0,
-                decoration: BoxDecoration(
-                  color: widget.color,
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

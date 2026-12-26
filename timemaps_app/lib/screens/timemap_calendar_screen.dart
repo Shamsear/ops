@@ -374,7 +374,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    InitialsAvatar(name: store.retailer, size: 40, useBrandColor: true),
+                    InitialsAvatar(
+                      name: store.storeName.toLowerCase().contains('lulu') ? 'Lulu' : store.retailer,
+                      brandKey: store.storeName,
+                      size: 40,
+                      useBrandColor: true,
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -413,7 +418,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                             Expanded(
                               child: Text(
                                 proj.projectName,
-                                style: AppText.label.copyWith(color: t.accent),
+                                style: AppText.label.copyWith(color: t.textPrimary),
                                 softWrap: true,
                               ),
                             ),

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'app_button.dart';
-import 'liquid_glass_surface.dart';
 
 /// Modern borderless bottom action bar with soft upward shadow.
 class StickyActionBar extends StatelessWidget {
@@ -33,11 +32,11 @@ class StickyActionBar extends StatelessWidget {
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
-    return LiquidGlassSurface(
-      borderRadius: 0,
-      blurSigma: 20,
-      refractStrength: 0,
-      useShader: false,
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        border: Border(top: BorderSide(color: t.borderSubtle, width: 0.8)),
+      ),
       padding: EdgeInsetsDirectional.fromSTEB(
         AppSpacing.screenH,
         AppSpacing.md,

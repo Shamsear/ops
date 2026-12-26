@@ -284,7 +284,12 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: chain, size: 42, useBrandColor: true),
+              InitialsAvatar(
+                name: store.storeName.toLowerCase().contains('lulu') ? 'Lulu' : chain,
+                brandKey: store.storeName,
+                size: 42,
+                useBrandColor: true,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

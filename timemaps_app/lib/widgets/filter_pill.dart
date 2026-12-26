@@ -48,10 +48,6 @@ class FilterPill extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: isSelected ? t.inkPrimary : t.surface,
                     borderRadius: BorderRadius.circular(AppRadius.full),
-                    border: Border.all(
-                      color: isSelected ? Colors.transparent : t.cardHairline,
-                      width: 0.8,
-                    ),
                     boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
                   ),
                   child: Row(

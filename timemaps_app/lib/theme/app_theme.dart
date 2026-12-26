@@ -208,46 +208,41 @@ abstract final class AppColors {
 
   static Color statusBorder(Color foreground) => foreground.withValues(alpha: 0.16);
 
-  /// Semantic brand identity tint (bgSoft, fg) for UAE retail chains.
+  /// Restrained muted brand tint (bgSoft, fg) for UAE retail chains.
   static (Color, Color) retailerColors(String chain, {bool dark = false}) {
     final c = chain.toLowerCase();
-    if (c.contains('lulu')) {
+    if (c.contains('lulu') || c.contains('emke')) {
       return dark
-          ? (const Color(0xFF063226), const Color(0xFF6EE7B7))
+          ? (const Color(0xFF14221D), const Color(0xFF6EE7B7))
           : (const Color(0xFFECFDF5), const Color(0xFF047857));
     }
-    if (c.contains('carrefour')) {
+    if (c.contains('carrefour') || c.contains('maf')) {
       return dark
-          ? (const Color(0xFF172554), const Color(0xFF93C5FD))
-          : (const Color(0xFFEFF6FF), const Color(0xFF1D4ED8));
+          ? (const Color(0xFF151E2C), const Color(0xFF93B4E8))
+          : (const Color(0xFFEFF4FC), const Color(0xFF1E40AF));
     }
     if (c.contains('union')) {
       return dark
-          ? (const Color(0xFF3F1519), const Color(0xFFFCA5A5))
+          ? (const Color(0xFF28181A), const Color(0xFFFCA5A5))
           : (const Color(0xFFFEF2F2), const Color(0xFFB91C1C));
     }
     if (c.contains('spinneys') || c.contains('waitrose')) {
       return dark
-          ? (const Color(0xFF0C3132), const Color(0xFF5EEAD4))
+          ? (const Color(0xFF132222), const Color(0xFF5EEAD4))
           : (const Color(0xFFF0FDFA), const Color(0xFF0F766E));
     }
     if (c.contains('nesto')) {
       return dark
-          ? (const Color(0xFF3B2406), const Color(0xFFFCD34D))
-          : (const Color(0xFFFFFBEB), const Color(0xFFB45309));
+          ? (const Color(0xFF261E13), const Color(0xFFFCD34D))
+          : (const Color(0xFFFFFBEB), const Color(0xFFA14807));
     }
     if (c.contains('choithrams') || c.contains('grandiose')) {
       return dark
-          ? (const Color(0xFF1E1B4B), const Color(0xFFA5B4FC))
-          : (const Color(0xFFEEF2FF), const Color(0xFF4338CA));
-    }
-    if (c.contains('viva') || c.contains('mark')) {
-      return dark
-          ? (const Color(0xFF2E1A38), const Color(0xFFD8B4FE))
-          : (const Color(0xFFFAF5FF), const Color(0xFF7E22CE));
+          ? (const Color(0xFF1E1C28), const Color(0xFFC4B5FD))
+          : (const Color(0xFFF5F3FF), const Color(0xFF5B21B6));
     }
     return dark
-        ? (const Color(0xFF1E1E24), const Color(0xFFB0B0BA))
+        ? (const Color(0xFF222226), const Color(0xFFD4D4D8))
         : (surfaceMuted, textSecondary);
   }
 }
@@ -418,69 +413,69 @@ abstract final class AppShadows {
 
 class AppTheme {
   static const AppTokens lightTokens = AppTokens(
-    canvas: Color(0xFFF2F4F8),
+    canvas: Color(0xFFF5F5F7),
     surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFEEF1F6),
-    surfacePressed: Color(0xFFE3E8F0),
-    borderSubtle: Color(0xFFE6EAF1),
-    borderStrong: Color(0xFFCBD5E1),
-    textPrimary: Color(0xFF0B0F19),
-    textSecondary: Color(0xFF475569),
-    textMuted: Color(0xFF5A6577),
-    inkPrimary: Color(0xFF0B0F19),
+    surfaceSubtle: Color(0xFFEFEEF2),
+    surfacePressed: Color(0xFFE4E4E9),
+    borderSubtle: Color(0xFFE4E4E7),
+    borderStrong: Color(0xFFD4D4D8),
+    textPrimary: Color(0xFF111113),
+    textSecondary: Color(0xFF52525B),
+    textMuted: Color(0xFF65656F),
+    inkPrimary: Color(0xFF111113),
     onInkPrimary: Color(0xFFFFFFFF),
-    accent: Color(0xFF2563EB),
+    accent: Color(0xFF1E40AF),
     onAccent: Color(0xFFFFFFFF),
-    accentSoft: Color(0xFFEFF6FF),
+    accentSoft: Color(0xFFEEF2FA),
     success: Color(0xFF047857),
     successSoft: Color(0xFFECFDF5),
     warning: Color(0xFFA14807),
     warningSoft: Color(0xFFFFFBEB),
     danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEF2F2),
-    glassTint: Color(0xB8FFFFFF),
-    glassRimTop: Color(0xCCFFFFFF),
-    glassRimBottom: Color(0x280F172A),
-    auraPrimary: Color(0x1F2563EB),
-    auraSecondary: Color(0x14059669),
-    cardHairline: Color(0x0A0F172A),
+    glassTint: Color(0x6EFFFFFF),
+    glassRimTop: Color(0xF5FFFFFF),
+    glassRimBottom: Color(0x28000000),
+    auraPrimary: Color(0x00000000),
+    auraSecondary: Color(0x00000000),
+    cardHairline: Color(0x0A000000),
     cardShadow: AppShadows.card,
     navShadow: AppShadows.raised,
   );
 
   static const AppTokens darkTokens = AppTokens(
-    canvas: Color(0xFF09090B),
-    surface: Color(0xFF131317),
-    surfaceSubtle: Color(0xFF1B1B21),
-    surfacePressed: Color(0xFF26262E),
-    borderSubtle: Color(0xFF23232A),
-    borderStrong: Color(0xFF3F3F4A),
+    canvas: Color(0xFF0A0A0B),
+    surface: Color(0xFF141416),
+    surfaceSubtle: Color(0xFF1D1D20),
+    surfacePressed: Color(0xFF28282C),
+    borderSubtle: Color(0xFF232326),
+    borderStrong: Color(0xFF3A3A40),
     textPrimary: Color(0xFFF4F4F5),
-    textSecondary: Color(0xFFB0B0BA),
-    textMuted: Color(0xFF8E8E99),
-    inkPrimary: Color(0xFFF8FAFC),
-    onInkPrimary: Color(0xFF09090B),
-    accent: Color(0xFF60A5FA),
-    onAccent: Color(0xFF09090B),
-    accentSoft: Color(0xFF172554),
+    textSecondary: Color(0xFFA1A1AA),
+    textMuted: Color(0xFF8C8C96),
+    inkPrimary: Color(0xFFF4F4F5),
+    onInkPrimary: Color(0xFF0A0A0B),
+    accent: Color(0xFF93B4E8),
+    onAccent: Color(0xFF0A0A0B),
+    accentSoft: Color(0xFF1A2230),
     success: Color(0xFF6EE7B7),
-    successSoft: Color(0xFF06281E),
+    successSoft: Color(0xFF10261F),
     warning: Color(0xFFFCD34D),
-    warningSoft: Color(0xFF2E1F05),
+    warningSoft: Color(0xFF291F0E),
     danger: Color(0xFFFCA5A5),
-    dangerSoft: Color(0xFF331111),
-    glassTint: Color(0xA616161C),
-    glassRimTop: Color(0x38FFFFFF),
-    glassRimBottom: Color(0x10FFFFFF),
-    auraPrimary: Color(0x2E2563EB),
-    auraSecondary: Color(0x1A06B6D4),
-    cardHairline: Color(0x14FFFFFF),
+    dangerSoft: Color(0xFF2D1517),
+    glassTint: Color(0x5A141417),
+    glassRimTop: Color(0x5CFFFFFF),
+    glassRimBottom: Color(0x18FFFFFF),
+    auraPrimary: Color(0x00000000),
+    auraSecondary: Color(0x00000000),
+    cardHairline: Color(0x10FFFFFF),
     cardShadow: <BoxShadow>[],
     navShadow: <BoxShadow>[
       BoxShadow(
-        color: Color(0x66000000),
-        blurRadius: 28,
-        offset: Offset(0, 10),
+        color: Color(0x88000000),
+        blurRadius: 24,
+        offset: Offset(0, 8),
       ),
     ],
   );
@@ -610,7 +605,7 @@ class AppTheme {
         indicatorSize: TabBarIndicatorSize.tab,
         dividerColor: Colors.transparent,
         indicator: BoxDecoration(
-          color: t.surface,
+          color: isDark ? t.surfacePressed : t.surface,
           borderRadius: BorderRadius.circular(AppRadius.sm - 2),
           boxShadow: isDark
               ? const <BoxShadow>[]

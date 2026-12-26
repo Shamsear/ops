@@ -540,7 +540,12 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: store.retailer, size: 42, useBrandColor: true),
+              InitialsAvatar(
+                name: store.storeName.toLowerCase().contains('lulu') ? 'Lulu' : store.retailer,
+                brandKey: store.storeName,
+                size: 42,
+                useBrandColor: true,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

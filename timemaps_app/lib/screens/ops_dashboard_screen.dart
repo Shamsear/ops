@@ -74,7 +74,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   late DateTime _anchorDate;
   late List<DateTime> _stripDays;
 
-  static const double _stripItemWidth = 52.0;
+  static const double _stripItemWidth = 58.0;
   static const double _stripItemGap = 8.0;
 
   @override
@@ -84,12 +84,19 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     _selectedDate = DateTime(now.year, now.month, now.day);
     _currentNavIndex = widget.initialTab.clamp(0, _destinations.length - 1);
     _pageController = PageController(initialPage: _currentNavIndex);
-    _dateStripController = ScrollController();
     _anchorDate = _selectedDate;
     _stripDays = List.generate(61, (i) => _anchorDate.add(Duration(days: i - 30)));
+    // Seed scroll offset near Today (index 30) so the strip never opens stranded at index 0.
+    _dateStripController = ScrollController(
+      initialScrollOffset: 30 * (_stripItemWidth + _stripItemGap) - 140.0,
+    );
     _loadDashboardData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _scrollToSelectedDate(animate: false);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _scrollToSelectedDate(animate: false);
+      });
     });
   }
 
@@ -529,7 +536,6 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       child: ListView.separated(
         controller: _dateStripController,
         scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
         itemCount: _stripDays.length,
         separatorBuilder: (_, __) => const SizedBox(width: _stripItemGap),
         itemBuilder: (context, index) {
@@ -559,14 +565,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                   decoration: BoxDecoration(
                     color: isSelected
                         ? t.inkPrimary
-                        : (isToday ? t.accentSoft : t.surface),
+                        : (isToday ? t.surfaceSubtle : t.surface),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: isSelected
-                          ? Colors.transparent
-                          : (isToday ? t.accent.withValues(alpha: 0.30) : t.cardHairline),
-                      width: 0.8,
-                    ),
                     boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
                   ),
                   child: Column(
@@ -578,8 +578,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                         style: AppText.caption.copyWith(
                           fontSize: 11.5,
                           color: isSelected
-                              ? t.onInkPrimary.withValues(alpha: 0.78)
-                              : (isToday ? t.accent : t.textMuted),
+                              ? t.onInkPrimary.withValues(alpha: 0.72)
+                              : t.textMuted,
                         ),
                       ),
                       const SizedBox(height: 3),
@@ -590,19 +590,19 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                           fontFeatures: const [FontFeature.tabularFigures()],
                           color: isSelected
                               ? t.onInkPrimary
-                              : (isToday ? t.accent : t.textPrimary),
+                              : t.textPrimary,
                         ),
                       ),
                       const SizedBox(height: 5),
-                      // Micro campaign-density spark pill
+                      // Quiet campaign-density indicator
                       AnimatedContainer(
                         duration: appMotionDuration(context, 220),
-                        width: count == 0 ? 5 : (6.0 + (count.clamp(1, 6) * 3.0)),
-                        height: 4,
+                        width: count == 0 ? 5 : (6.0 + (count.clamp(1, 5) * 3.0)),
+                        height: 3.5,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadius.full),
                           color: count > 0
-                              ? (isSelected ? t.onInkPrimary : t.accent)
+                              ? (isSelected ? t.onInkPrimary : t.textMuted)
                               : Colors.transparent,
                         ),
                       ),
@@ -626,67 +626,73 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     required AppTokens t,
   }) {
     final coverageRatio = totalStores > 0 ? (storesCount / totalStores).clamp(0.0, 1.0) : 0.0;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     final heroCard = AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
                   'Live coverage',
-                  style: AppText.label.copyWith(color: t.textSecondary),
-                  maxLines: 2,
+                  style: AppText.caption.copyWith(color: t.textMuted),
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(width: 8),
-              ProgressRing(
-                progress: coverageRatio,
-                size: 40,
-                strokeWidth: 4.5,
-                color: t.accent,
-                trackColor: t.surfaceSubtle,
-                center: Text(
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AnimatedRollingNumber(
+                    value: storesCount,
+                    style: AppText.heroNumber.copyWith(color: t.textPrimary),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      'stores live',
+                      style: AppText.caption.copyWith(color: t.textSecondary),
+                    ),
+                    StatusBadge(
+                      label: '$staffCount staff',
+                      variant: StatusVariant.success,
+                      showDot: true,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 14),
+          ProgressRing(
+            progress: coverageRatio,
+            size: 62,
+            strokeWidth: 4.5,
+            color: t.inkPrimary,
+            trackColor: t.surfaceSubtle,
+            center: Padding(
+              padding: const EdgeInsets.all(10),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
                   '${(coverageRatio * 100).round()}%',
-                  style: AppText.caption.copyWith(
-                    fontSize: 11.5,
+                  maxLines: 1,
+                  style: AppText.label.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: t.accent,
+                    color: t.textPrimary,
                   ),
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: AlignmentDirectional.centerStart,
-            child: AnimatedRollingNumber(
-              value: storesCount,
-              style: AppText.heroNumber.copyWith(color: t.textPrimary),
             ),
-          ),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                'stores',
-                style: AppText.caption.copyWith(color: t.textMuted),
-              ),
-              StatusBadge(
-                label: '$staffCount staff',
-                variant: StatusVariant.success,
-                showDot: true,
-              ),
-            ],
           ),
         ],
       ),
@@ -695,60 +701,33 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     final dropsCard = _BentoSideTile(
       label: 'Drops due',
       value: pendingDrops,
-      icon: Icons.local_shipping_rounded,
-      color: pendingDrops > 0 ? t.warning : t.textSecondary,
+      icon: Icons.local_shipping_outlined,
+      color: pendingDrops > 0 ? t.warning : t.textPrimary,
     );
 
     final colsCard = _BentoSideTile(
       label: 'Collections',
       value: pendingCols,
       icon: Icons.repeat_rounded,
-      color: pendingCols > 0 ? t.accent : t.textSecondary,
+      color: t.textPrimary,
     );
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < 340 || textScale >= 1.3) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              heroCard,
-              const SizedBox(height: 10),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: dropsCard),
-                    const SizedBox(width: 10),
-                    Expanded(child: colsCard),
-                  ],
-                ),
-              ),
-            ],
-          );
-        }
-
-        return IntrinsicHeight(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        heroCard,
+        const SizedBox(height: 10),
+        IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(flex: 6, child: heroCard),
+              Expanded(child: dropsCard),
               const SizedBox(width: 10),
-              Expanded(
-                flex: 4,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(child: dropsCard),
-                    const SizedBox(height: 10),
-                    Expanded(child: colsCard),
-                  ],
-                ),
-              ),
+              Expanded(child: colsCard),
             ],
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
@@ -757,7 +736,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         ? store.storeContactPhone!
         : store.supervisorPhone;
 
-    return Dismissible(
+    return RepaintBoundary(
+      child: Dismissible(
       key: ValueKey<String>('store_swipe_${store.storeId}'),
       background: Container(
         alignment: AlignmentDirectional.centerStart,
@@ -809,7 +789,12 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                InitialsAvatar(name: store.retailer, size: 42, useBrandColor: true),
+                InitialsAvatar(
+                  name: store.storeName.toLowerCase().contains('lulu') ? 'Lulu' : store.retailer,
+                  brandKey: store.storeName,
+                  size: 42,
+                  useBrandColor: true,
+                ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -855,7 +840,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                       Expanded(
                         child: Text(
                           project.projectName,
-                          style: AppText.label.copyWith(color: t.accent),
+                          style: AppText.label.copyWith(color: t.textPrimary),
                           softWrap: true,
                         ),
                       ),
@@ -884,6 +869,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
           ],
         ],
       ),
+    ),
     ),
     );
   }

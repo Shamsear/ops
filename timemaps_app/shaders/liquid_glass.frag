@@ -1,15 +1,16 @@
 #include <flutter/runtime_effect.glsl>
 
-// Impeller ImageFilter.shader contract:
-// 1. First uniform MUST be vec2 (input texture size)
-// 2. First sampler2D is automatically bound to the live backdrop texture
+// Fast single-pass Impeller crystal-clear Liquid Glass shader (iOS 26 style):
+// - Zero heavy Gaussian blur (keeps 60/120Hz scrolling fast on mobile GPUs)
+// - Optical edge-only lens refraction + subtle chromatic split at the rim
+// - Clear translucent interior + crisp specular meniscus top lip
 uniform vec2 uSize;
-uniform vec2 uOrigin;      // Top-left offset of glass surface inside backdrop (optional, 0 for clipped)
-uniform float uRadius;     // Corner radius in logical/device pixels
-uniform float uRefract;    // Edge lens distortion strength (0..18)
-uniform float uTintAlpha;  // Subtle optical tint opacity (0..1)
-uniform vec4 uTintColor;   // RGB tint + unused alpha
-uniform float uDarkMode;   // 0.0 light, 1.0 dark
+uniform vec2 uOrigin;
+uniform float uRadius;
+uniform float uRefract;
+uniform float uTintAlpha;
+uniform vec4 uTintColor;
+uniform float uDarkMode;
 
 uniform sampler2D uTexture;
 
@@ -37,43 +38,39 @@ void main() {
   float radius = min(uRadius, min(halfSize.x, halfSize.y));
   float dist = roundedBoxSdf(p, halfSize, radius);
 
-  // Normalized distance from outer rim going inward (0 at edge -> 1 deep inside)
-  float edgeBand = clamp(min(halfSize.x, halfSize.y) * 0.55, 8.0, 26.0);
-  float edgeT = clamp(-dist / edgeBand, 0.0, 1.0);
-  float rimFactor = pow(1.0 - edgeT, 2.6);
+  // Curved glass lip sits in outer 24px band; interior stays razor-clear
+  float lipBand = clamp(min(halfSize.x, halfSize.y) * 0.48, 8.0, 22.0);
+  float edgeT = clamp(-dist / lipBand, 0.0, 1.0);
+  float rimFactor = pow(1.0 - edgeT, 2.2);
 
-  // Outward surface normal for lens refraction
   vec2 dir = length(p) > 0.001 ? normalize(p) : vec2(0.0);
-  vec2 refractOffset = dir * (rimFactor * uRefract);
+  vec2 baseCoord = fragCoord - dir * (rimFactor * uRefract);
 
-  // Subtle 4-tap bilinear-smoothed refraction + chromatic edge split
-  vec2 baseCoord = fragCoord - refractOffset;
-  vec2 chromaShift = dir * (rimFactor * 1.15);
+  vec3 glassRgb;
+  if (rimFactor > 0.04) {
+    // Only run RGB dispersion inside the curved optical rim band
+    vec2 chroma = dir * (rimFactor * 1.4);
+    float r = texture(uTexture, safeUv(baseCoord + chroma)).r;
+    float g = texture(uTexture, safeUv(baseCoord)).g;
+    float b = texture(uTexture, safeUv(baseCoord - chroma)).b;
+    glassRgb = vec3(r, g, b);
+  } else {
+    // Single fast fetch in the clear glass center
+    glassRgb = texture(uTexture, safeUv(fragCoord)).rgb;
+  }
 
-  float r = texture(uTexture, safeUv(baseCoord + chromaShift)).r;
-  vec4 centerTex = texture(uTexture, safeUv(baseCoord));
-  float b = texture(uTexture, safeUv(baseCoord - chromaShift)).b;
+  // Light optical tint (low opacity so it looks like clear glass, NOT frost)
+  vec3 tinted = mix(glassRgb, uTintColor.rgb, uTintAlpha);
 
-  // Lightweight 4-neighbor soft blend for silky optical body without 120Hz jank
-  vec2 s = vec2(1.5, 1.5);
-  vec4 blurSample = (
-    texture(uTexture, safeUv(baseCoord + vec2( s.x,  0.0))) +
-    texture(uTexture, safeUv(baseCoord + vec2(-s.x,  0.0))) +
-    texture(uTexture, safeUv(baseCoord + vec2( 0.0,  s.y))) +
-    texture(uTexture, safeUv(baseCoord + vec2( 0.0, -s.y)))
-  ) * 0.25;
-
-  vec3 refracted = mix(vec3(r, centerTex.g, b), blurSample.rgb, 0.42);
-
-  // Soft translucent tint matching light ceramic or obsidian dark glass
-  vec3 tinted = mix(refracted, uTintColor.rgb, uTintAlpha);
-
-  // Diagonal specular Fresnel highlight (stronger along top-left lip)
+  // Sharp curved specular meniscus highlight (top edge bright, bottom subtle bounce)
   vec2 nPos = p / halfSize;
-  float lightAlign = clamp(dot(normalize(vec2(-0.65, -0.76)), normalize(nPos + vec2(0.001))), 0.0, 1.0);
-  float rimLine = smoothstep(2.2, 0.0, abs(dist + 0.8));
-  float specBoost = uDarkMode > 0.5 ? 0.28 : 0.48;
-  vec3 spec = vec3(1.0) * (rimLine * (0.14 + lightAlign * specBoost) + rimFactor * lightAlign * (uDarkMode > 0.5 ? 0.07 : 0.14));
+  float topLight = clamp(-nPos.y * 0.72 - nPos.x * 0.28, 0.0, 1.0);
+  float botBounce = clamp(nPos.y * 0.75 + nPos.x * 0.25, 0.0, 1.0);
+  float outerLip = smoothstep(2.0, 0.0, abs(dist + 0.8));
+  float innerGlow = rimFactor * topLight * (uDarkMode > 0.5 ? 0.16 : 0.28);
+
+  float specAmt = outerLip * (0.14 + topLight * (uDarkMode > 0.5 ? 0.42 : 0.65) + botBounce * 0.12) + innerGlow;
+  vec3 spec = vec3(1.0) * specAmt;
 
   fragColor = vec4(clamp(tinted + spec, 0.0, 1.0), 1.0);
 }

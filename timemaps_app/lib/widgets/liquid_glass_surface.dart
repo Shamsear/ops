@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 
-/// Shared loader for the Impeller optical refraction fragment shader.
+/// Shared lazy loader for the single-pass Impeller crystal-clear glass shader.
 class _LiquidGlassShaderCache {
   static ui.FragmentProgram? _program;
   static bool _loading = false;
@@ -22,17 +22,18 @@ class _LiquidGlassShaderCache {
       }
       _listeners.clear();
     }).catchError((_) {
-      // Safe fallback to frosted ImageFilter.blur when shaders are unavailable (e.g. unit tests).
       _listeners.clear();
     });
   }
 }
 
-/// 2026 iOS 26 Liquid Glass floating surface primitive.
+/// Crystal-clear iOS 26-style Liquid Glass primitive engineered for 60/120Hz scrolling.
 ///
-/// Strict Two-Layer Rule: use ONLY on floating navigation capsules, detached `+`
-/// orbs, collapsed top headers, sticky action bars, toast pills, and hero auth cards.
-/// Never nest glass-on-glass or apply behind dense scrollable card lists.
+/// Key differences from heavy frosted blur:
+/// - Low tint opacity (35–43%) so background content stays visibly glassy, not milky frost
+/// - Single fast GPU pass (shader refraction OR crisp low-sigma blur = 8px, never stacked!)
+/// - Sharp curved specular meniscus highlight + glossy edge rim
+/// - Wrapped in RepaintBoundary to isolate raster work from scrolling lists
 class LiquidGlassSurface extends StatefulWidget {
   final Widget child;
   final double borderRadius;
@@ -47,10 +48,10 @@ class LiquidGlassSurface extends StatefulWidget {
   const LiquidGlassSurface({
     super.key,
     required this.child,
-    this.borderRadius = 28.0,
+    this.borderRadius = 29.0,
     this.padding,
-    this.blurSigma = 22.0,
-    this.refractStrength = 8.0,
+    this.blurSigma = 8.0,
+    this.refractStrength = 10.0,
     this.useShader = true,
     this.showShadow = true,
     this.tintOverride,
@@ -97,7 +98,6 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final radius = BorderRadius.circular(widget.borderRadius);
 
-    // Accessibility fallback: solid high-contrast surface when Reduce Transparency / High Contrast applies.
     if (highContrast) {
       return Container(
         padding: widget.padding,
@@ -118,53 +118,51 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                 ? const <BoxShadow>[
                     BoxShadow(
                       color: Color(0x66000000),
-                      blurRadius: 28,
-                      offset: Offset(0, 12),
-                    ),
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
+                      blurRadius: 20,
+                      offset: Offset(0, 8),
                     ),
                   ]
                 : const <BoxShadow>[
                     BoxShadow(
-                      color: Color(0x160F172A),
-                      blurRadius: 26,
+                      color: Color(0x18000000),
+                      blurRadius: 20,
                       spreadRadius: -4,
-                      offset: Offset(0, 10),
-                    ),
-                    BoxShadow(
-                      color: Color(0x0A0F172A),
-                      blurRadius: 6,
-                      offset: Offset(0, 2),
+                      offset: Offset(0, 8),
                     ),
                   ]))
         : const <BoxShadow>[];
 
     final content = Stack(
       children: [
-        // Subtle specular diagonal sheen inside the optical surface
+        // Glossy wet-glass curved top meniscus reflection (NOT milky frost!)
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: radius,
                 gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: isDark ? 0.14 : 0.42),
-                    Colors.white.withValues(alpha: 0.0),
-                    t.accent.withValues(alpha: isDark ? 0.05 : 0.03),
-                  ],
-                  stops: const [0.0, 0.48, 1.0],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: isDark
+                      ? [
+                          Colors.white.withValues(alpha: 0.16),
+                          Colors.white.withValues(alpha: 0.03),
+                          Colors.transparent,
+                          Colors.white.withValues(alpha: 0.05),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.62),
+                          Colors.white.withValues(alpha: 0.08),
+                          Colors.transparent,
+                          Colors.white.withValues(alpha: 0.22),
+                        ],
+                  stops: const [0.0, 0.28, 0.72, 1.0],
                 ),
               ),
             ),
           ),
         ),
-        // Refractive hairline rim (strong top edge, subtle lower edge)
+        // Razor-sharp refractive specular edge rim
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
@@ -172,7 +170,7 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
                 radius: widget.borderRadius,
                 topColor: t.glassRimTop,
                 bottomColor: t.glassRimBottom,
-                strokeWidth: isDark ? 0.9 : 1.1,
+                strokeWidth: 1.0,
               ),
             ),
           ),
@@ -191,39 +189,30 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
 
     Widget filtered;
     if (useLiveShader) {
-      filtered = LayoutBuilder(
-        builder: (context, constraints) {
-          final s = _shader!;
-          // LayoutBuilder ensures valid dimensions are passed alongside engine-populated uSize.
-          s.setFloat(2, 0.0); // uOrigin.x
-          s.setFloat(3, 0.0); // uOrigin.y
-          s.setFloat(4, widget.borderRadius);
-          s.setFloat(5, widget.refractStrength);
-          s.setFloat(6, isDark ? 0.48 : 0.56);
-          s.setFloat(7, tintColor.r);
-          s.setFloat(8, tintColor.g);
-          s.setFloat(9, tintColor.b);
-          s.setFloat(10, 1.0);
-          s.setFloat(11, isDark ? 1.0 : 0.0);
+      final s = _shader!;
+      s.setFloat(2, 0.0);
+      s.setFloat(3, 0.0);
+      s.setFloat(4, widget.borderRadius);
+      s.setFloat(5, widget.refractStrength);
+      // Light optical tint only so background content reads clearly like wet glass.
+      s.setFloat(6, isDark ? 0.26 : 0.34);
+      s.setFloat(7, tintColor.r);
+      s.setFloat(8, tintColor.g);
+      s.setFloat(9, tintColor.b);
+      s.setFloat(10, 1.0);
+      s.setFloat(11, isDark ? 1.0 : 0.0);
 
-          final blurFilter = ui.ImageFilter.blur(
-            sigmaX: widget.blurSigma * 0.55,
-            sigmaY: widget.blurSigma * 0.55,
-            tileMode: TileMode.mirror,
-          );
-          final shaderFilter = ui.ImageFilter.shader(s);
-          return BackdropFilter(
-            filter: ui.ImageFilter.compose(outer: shaderFilter, inner: blurFilter),
-            child: content,
-          );
-        },
+      // Single fast GPU shader pass (no double blur+shader compose!)
+      filtered = BackdropFilter(
+        filter: ui.ImageFilter.shader(s),
+        child: content,
       );
     } else {
       filtered = BackdropFilter(
         filter: ui.ImageFilter.blur(
           sigmaX: widget.blurSigma,
           sigmaY: widget.blurSigma,
-          tileMode: TileMode.mirror,
+          tileMode: TileMode.clamp,
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(color: tintColor),
@@ -232,14 +221,16 @@ class _LiquidGlassSurfaceState extends State<LiquidGlassSurface> {
       );
     }
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        boxShadow: shadows,
-      ),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: filtered,
+    return RepaintBoundary(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: shadows,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: filtered,
+        ),
       ),
     );
   }
@@ -269,7 +260,13 @@ class _GlassRimPainter extends CustomPainter {
       ..shader = LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [topColor, bottomColor],
+        colors: [
+          topColor,
+          topColor.withValues(alpha: topColor.a * 0.18),
+          bottomColor,
+          topColor.withValues(alpha: topColor.a * 0.35),
+        ],
+        stops: const [0.0, 0.40, 0.72, 1.0],
       ).createShader(Offset.zero & size);
     canvas.drawRRect(rrect, paint);
   }
@@ -282,8 +279,8 @@ class _GlassRimPainter extends CustomPainter {
       oldDelegate.strokeWidth != strokeWidth;
 }
 
-/// GPU-cheap ambient radial glow behind the top edge of screens so the
-/// collapsing Liquid Glass header and hero chrome have soft color to refract.
+/// Clean neutral canvas backdrop. Keeps content screens free of distracting
+/// glowing blobs; adds only a whisper-subtle luminance gradient on Login.
 class AtmosphericBackdrop extends StatelessWidget {
   final Widget child;
   final bool intense;
@@ -297,49 +294,32 @@ class AtmosphericBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final primaryAlpha = intense ? (isDark ? 0.34 : 0.22) : (isDark ? 0.20 : 0.11);
-    final secondaryAlpha = intense ? (isDark ? 0.24 : 0.16) : (isDark ? 0.12 : 0.07);
+    if (!intense) {
+      return ColoredBox(color: t.canvas, child: child);
+    }
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ColoredBox(
       color: t.canvas,
       child: Stack(
         fit: StackFit.expand,
         children: [
           Positioned(
-            top: -120,
-            left: -80,
-            right: -40,
-            height: intense ? 480 : 300,
+            top: -160,
+            left: -60,
+            right: -60,
+            height: 440,
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: const Alignment(-0.45, -0.35),
-                    radius: 0.95,
-                    colors: [
-                      t.auraPrimary.withValues(alpha: primaryAlpha),
-                      t.auraPrimary.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: -80,
-            right: -100,
-            width: 340,
-            height: intense ? 420 : 280,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: const Alignment(0.3, -0.2),
+                    center: const Alignment(0.0, -0.4),
                     radius: 0.9,
                     colors: [
-                      t.auraSecondary.withValues(alpha: secondaryAlpha),
-                      t.auraSecondary.withValues(alpha: 0.0),
+                      isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : Colors.black.withValues(alpha: 0.03),
+                      Colors.transparent,
                     ],
                   ),
                 ),

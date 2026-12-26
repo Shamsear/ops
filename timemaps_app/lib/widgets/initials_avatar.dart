@@ -8,6 +8,7 @@ class InitialsAvatar extends StatelessWidget {
   final Color? foregroundColor;
   final Color? backgroundColor;
   final bool useBrandColor;
+  final String? brandKey;
 
   const InitialsAvatar({
     super.key,
@@ -16,6 +17,7 @@ class InitialsAvatar extends StatelessWidget {
     this.foregroundColor,
     this.backgroundColor,
     this.useBrandColor = false,
+    this.brandKey,
   });
 
   String get _initials {
@@ -29,9 +31,11 @@ class InitialsAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final brand = useBrandColor ? AppColors.retailerColors(name, dark: isDark) : null;
-    final bg = backgroundColor ?? brand?.$1 ?? t.accentSoft;
-    final fg = foregroundColor ?? brand?.$2 ?? t.accent;
+    final brand = useBrandColor
+        ? AppColors.retailerColors('${brandKey ?? ''} $name', dark: isDark)
+        : null;
+    final bg = backgroundColor ?? brand?.$1 ?? t.surfaceSubtle;
+    final fg = foregroundColor ?? brand?.$2 ?? t.textPrimary;
     final fontSize = (size * 0.36).clamp(11.5, 18.0);
 
     return Container(
@@ -39,11 +43,7 @@ class InitialsAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(size * 0.34),
-        border: Border.all(
-          color: fg.withValues(alpha: isDark ? 0.22 : 0.14),
-          width: 0.8,
-        ),
+        borderRadius: BorderRadius.circular(size * 0.30),
       ),
       child: Center(
         child: Text(
