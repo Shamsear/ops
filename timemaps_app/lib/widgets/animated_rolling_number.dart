@@ -1,9 +1,13 @@
+import 'dart:ui' show lerpDouble;
 import 'package:flutter/material.dart';
 import '../theme/app_motion.dart';
 
-/// Flutter-native NumberFlow equivalent: smoothly rolls digits up/down with
-/// tabular numerals, zero layout jitter, and reduced-motion crossfade fallback.
-class AnimatedRollingNumber extends StatelessWidget {
+/// Smoothly counts/rolls a numeric value from its previous value to the new
+/// value inside a single `Text` widget with tabular numerals.
+///
+/// Never stacks incoming/outgoing text nodes, so digits can never overlap or
+/// ghost above one another during fast updates or initial data loads.
+class AnimatedRollingNumber extends StatefulWidget {
   final num value;
   final TextStyle style;
   final String prefix;
@@ -20,49 +24,83 @@ class AnimatedRollingNumber extends StatelessWidget {
   });
 
   @override
+  State<AnimatedRollingNumber> createState() => _AnimatedRollingNumberState();
+}
+
+class _AnimatedRollingNumberState extends State<AnimatedRollingNumber>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final CurvedAnimation _curve;
+  late double _from;
+  late double _to;
+
+  double get _currentValue => lerpDouble(_from, _to, _curve.value) ?? _to;
+
+  @override
+  void initState() {
+    super.initState();
+    _from = widget.value.toDouble();
+    _to = widget.value.toDouble();
+    _controller = AnimationController(
+      vsync: this,
+      duration: AppMotion.digitRoll,
+      value: 1.0,
+    );
+    _curve = CurvedAnimation(parent: _controller, curve: AppMotion.digitCurve);
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedRollingNumber oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final next = widget.value.toDouble();
+    if (next == _to) return;
+
+    if (AppMotion.reducedMotion(context)) {
+      _from = next;
+      _to = next;
+      _controller.value = 1.0;
+      return;
+    }
+
+    // Start from the live in-flight value so rapid date switches stay continuous.
+    _from = _currentValue;
+    _to = next;
+    _controller.forward(from: 0.0);
+  }
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final text = fractionDigits > 0
-        ? value.toStringAsFixed(fractionDigits)
-        : value.round().toString();
-    final full = '$prefix$text$suffix';
-    final effectiveStyle = style.copyWith(
+    final effectiveStyle = widget.style.copyWith(
       fontFeatures: const [FontFeature.tabularFigures()],
     );
 
     if (AppMotion.reducedMotion(context)) {
-      return Text(full, style: effectiveStyle, maxLines: 1);
+      return Text(_format(_to), style: effectiveStyle, maxLines: 1);
     }
 
-    return AnimatedSwitcher(
-      duration: AppMotion.digitRoll,
-      switchInCurve: AppMotion.digitCurve,
-      switchOutCurve: AppMotion.easeOutStrong,
-      layoutBuilder: (currentChild, previousChildren) {
-        return Stack(
-          alignment: AlignmentDirectional.centerStart,
-          children: [
-            ...previousChildren,
-            if (currentChild != null) currentChild,
-          ],
+    return AnimatedBuilder(
+      animation: _curve,
+      builder: (context, _) {
+        return Text(
+          _format(_currentValue),
+          style: effectiveStyle,
+          maxLines: 1,
         );
       },
-      transitionBuilder: (child, animation) {
-        final isIncoming = child.key == ValueKey<String>(full);
-        final offset = Tween<Offset>(
-          begin: Offset(0.0, isIncoming ? 0.35 : -0.35),
-          end: Offset.zero,
-        ).animate(animation);
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(position: offset, child: child),
-        );
-      },
-      child: Text(
-        full,
-        key: ValueKey<String>(full),
-        style: effectiveStyle,
-        maxLines: 1,
-      ),
     );
+  }
+
+  String _format(double v) {
+    final numText = widget.fractionDigits > 0
+        ? v.toStringAsFixed(widget.fractionDigits)
+        : v.round().toString();
+    return '${widget.prefix}$numText${widget.suffix}';
   }
 }

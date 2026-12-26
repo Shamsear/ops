@@ -221,4 +221,46 @@ void main() {
       expect(ApiService.currentUser, isNull);
     });
   });
+
+  group('AnimatedRollingNumber', () {
+    testWidgets('animates monotonically in a single Text widget without overlapping digits',
+        (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: AnimatedRollingNumber(
+              value: 0,
+              style: TextStyle(fontSize: 24),
+            ),
+          ),
+        ),
+      );
+      expect(find.byType(Text), findsOneWidget);
+      expect(find.text('0'), findsOneWidget);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: AnimatedRollingNumber(
+              value: 25,
+              style: TextStyle(fontSize: 24),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 120));
+
+      // Exactly one Text node exists mid-transition (zero stacked ghost numbers).
+      final textWidgets = tester.widgetList<Text>(find.byType(Text)).toList();
+      expect(textWidgets.length, 1);
+      final midValue = int.tryParse(textWidgets.first.data ?? '');
+      expect(midValue, isNotNull);
+      expect(midValue!, greaterThan(0));
+      expect(midValue, lessThan(25));
+
+      await tester.pumpAndSettle();
+      expect(find.byType(Text), findsOneWidget);
+      expect(find.text('25'), findsOneWidget);
+    });
+  });
 }
