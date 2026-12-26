@@ -38,14 +38,31 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
   void initState() {
     super.initState();
     _todayDateStr = DateFormat('EEE, d MMM yyyy').format(DateTime.now());
+    ApiService.schedulesVersion.addListener(_onExternalDataChanged);
+    ApiService.storesVersion.addListener(_onExternalDataChanged);
     _loadPromoterShift();
   }
 
-  Future<void> _loadPromoterShift() async {
-    setState(() {
-      _isLoading = true;
-      _loadError = null;
-    });
+  @override
+  void dispose() {
+    ApiService.schedulesVersion.removeListener(_onExternalDataChanged);
+    ApiService.storesVersion.removeListener(_onExternalDataChanged);
+    super.dispose();
+  }
+
+  void _onExternalDataChanged() {
+    if (mounted) _loadPromoterShift(silent: true);
+  }
+
+  Future<void> _loadPromoterShift({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    } else if (_loadError != null) {
+      setState(() => _loadError = null);
+    }
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final data = await ApiService.getLiveDashboard(date: today);
@@ -92,13 +109,15 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.message;
+        if (!silent || _assignedStore == null) _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Unable to load today\'s shift. Check your connection and retry.';
+        if (!silent || _assignedStore == null) {
+          _loadError = 'Unable to load today\'s shift. Check your connection and retry.';
+        }
       });
     }
   }

@@ -42,22 +42,32 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
   @override
   void initState() {
     super.initState();
+    ApiService.storesVersion.addListener(_onExternalDataChanged);
     _loadStores();
   }
 
   @override
   void dispose() {
+    ApiService.storesVersion.removeListener(_onExternalDataChanged);
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadStores() async {
-    setState(() {
-      if (_allStores.isEmpty) _isLoading = true;
-      _loadError = null;
-    });
+  void _onExternalDataChanged() {
+    if (mounted) _loadStores(silent: true, forceRefresh: true);
+  }
+
+  Future<void> _loadStores({bool silent = false, bool forceRefresh = false}) async {
+    if (!silent && _allStores.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    } else if (_loadError != null) {
+      setState(() => _loadError = null);
+    }
     try {
-      final stores = await ApiService.getStores();
+      final stores = await ApiService.getStores(forceRefresh: forceRefresh);
       if (!mounted) return;
       setState(() {
         _allStores = stores;
@@ -67,13 +77,15 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.message;
+        if (!silent || _allStores.isEmpty) _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Unable to load store directory. Check your connection and retry.';
+        if (!silent || _allStores.isEmpty) {
+          _loadError = 'Unable to load store directory. Check your connection and retry.';
+        }
       });
     }
   }
@@ -105,11 +117,10 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
   }
 
   Future<void> _openCreateOrEditStore([StoreModel? store]) async {
-    final result = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => CreateStorePage(storeToEdit: store)),
     );
-    if (result == true && mounted) _loadStores();
   }
 
   @override
@@ -125,7 +136,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       subtitle: '${_allStores.length} active hypermarket branches',
       leading: widget.isEmbedded ? null : const BackButton(),
       bottomClearance: widget.isEmbedded,
-      onRefresh: _loadStores,
+      onRefresh: () => _loadStores(silent: true, forceRefresh: true),
       actions: [
         IconButton(
           icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),

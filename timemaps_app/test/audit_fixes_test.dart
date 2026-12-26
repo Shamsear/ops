@@ -165,13 +165,35 @@ void main() {
       final badges = await ApiService.getBadges();
       expect(badges.any((b) => b.status == 'Submitted'), isTrue);
 
+      final badgesBefore = ApiService.badgesVersion.value;
       final ok = await ApiService.updateBadgeStatus(
         badges.first.id,
         'Approved',
         clearNotes: true,
       );
       expect(ok, isTrue);
+      expect(ApiService.badgesVersion.value, badgesBefore + 1);
 
+      final storesBefore = ApiService.storesVersion.value;
+      final newStore = await ApiService.createStore(
+        storeName: 'Sync Test Hypermarket',
+        retailer: 'Lulu Hypermarket',
+        emirate: 'Dubai',
+      );
+      expect(newStore, isNotNull);
+      expect(ApiService.storesVersion.value, storesBefore + 1);
+
+      final masterBefore = ApiService.masterDataVersion.value;
+      final newProj = await ApiService.createProject(
+        name: 'Sync Campaign',
+        clientName: 'IML',
+        startDate: '2026-12-26',
+        endDate: '2026-12-31',
+      );
+      expect(newProj, isNotNull);
+      expect(ApiService.masterDataVersion.value, masterBefore + 1);
+
+      final schedBefore = ApiService.schedulesVersion.value;
       final todayStr = DateTime.now().toIso8601String().substring(0, 10);
       final inserted = await ApiService.createBatchSchedules(
         projectId: 1,
@@ -182,6 +204,17 @@ void main() {
         endTime: '22:00:00',
       );
       expect(inserted, 0, reason: 'Duplicate preview shift should be skipped');
+      expect(ApiService.schedulesVersion.value, schedBefore);
+
+      final dropOk = await ApiService.createDrop(
+        projectId: 1,
+        storeId: 1,
+        supervisorId: 1,
+        scheduledDate: todayStr,
+        itemsManifest: '2 stands',
+      );
+      expect(dropOk, isTrue);
+      expect(ApiService.schedulesVersion.value, schedBefore + 1);
 
       ApiService.exitPreviewMode();
       expect(ApiService.isPreviewMode, isFalse);

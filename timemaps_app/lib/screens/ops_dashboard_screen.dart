@@ -73,6 +73,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   late final ScrollController _dateStripController;
   late DateTime _anchorDate;
   late List<DateTime> _stripDays;
+  final Map<String, Map<String, dynamic>> _dashboardCache = {};
+  String? _loadedCountsRangeKey;
+  int _dashboardRequestSeq = 0;
 
   static const double _stripItemWidth = 58.0;
   static const double _stripItemGap = 8.0;
@@ -90,6 +93,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     _dateStripController = ScrollController(
       initialScrollOffset: 30 * (_stripItemWidth + _stripItemGap) - 140.0,
     );
+    ApiService.schedulesVersion.addListener(_onExternalDataChanged);
+    ApiService.storesVersion.addListener(_onExternalDataChanged);
     _loadDashboardData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -102,11 +107,21 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   @override
   void dispose() {
+    ApiService.schedulesVersion.removeListener(_onExternalDataChanged);
+    ApiService.storesVersion.removeListener(_onExternalDataChanged);
     _searchDebounce?.cancel();
     _pageController.dispose();
     _searchController.dispose();
     _dateStripController.dispose();
     super.dispose();
+  }
+
+  void _onExternalDataChanged() {
+    _dashboardCache.clear();
+    _loadedCountsRangeKey = null;
+    if (mounted) {
+      _loadDashboardData(isUserPull: true, forceCounts: true);
+    }
   }
 
   bool _isSameDay(DateTime a, DateTime b) =>
@@ -141,8 +156,22 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     }
   }
 
-  Future<void> _loadDashboardData({bool isUserPull = false}) async {
-    if (!isUserPull && _allLiveStores.isEmpty) {
+  Future<void> _loadDashboardData({
+    bool isUserPull = false,
+    bool forceCounts = false,
+  }) async {
+    final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
+    final reqSeq = ++_dashboardRequestSeq;
+    final cached = !isUserPull ? _dashboardCache[dateStr] : null;
+
+    if (cached != null) {
+      setState(() {
+        _kpis = (cached['kpis'] as Map<String, dynamic>?) ?? {};
+        _allLiveStores = (cached['live_stores'] as List<LiveStoreHub>?) ?? [];
+        _isLoading = false;
+        _loadError = null;
+      });
+    } else if (!isUserPull && _allLiveStores.isEmpty) {
       setState(() {
         _isLoading = true;
         _loadError = null;
@@ -151,40 +180,48 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       setState(() => _loadError = null);
     }
 
+    final startStr = DateFormat('yyyy-MM-dd').format(_stripDays.first);
+    final endStr = DateFormat('yyyy-MM-dd').format(_stripDays.last);
+    final rangeKey = '${startStr}_$endStr';
+    final shouldFetchCounts = forceCounts || isUserPull || _loadedCountsRangeKey != rangeKey;
+
+    if (shouldFetchCounts) {
+      ApiService.getCampaignCountsForRange(startStr, endStr)
+          .catchError((_) => <String, int>{})
+          .then((counts) {
+        if (mounted && counts.isNotEmpty) {
+          _loadedCountsRangeKey = rangeKey;
+          setState(() => _weeklyCampaignCounts = counts);
+        }
+      });
+    }
+
     try {
-      final dateStr = DateFormat('yyyy-MM-dd').format(_selectedDate);
       final data = await ApiService.getLiveDashboard(
         date: dateStr,
         emirate: 'All',
       );
+      _dashboardCache[dateStr] = data;
 
-      final startStr = DateFormat('yyyy-MM-dd').format(_stripDays.first);
-      final endStr = DateFormat('yyyy-MM-dd').format(_stripDays.last);
-      ApiService.getCampaignCountsForRange(startStr, endStr)
-          .catchError((_) => <String, int>{})
-          .then((counts) {
-        if (mounted) {
-          setState(() => _weeklyCampaignCounts = counts);
-        }
-      });
-
-      if (!mounted) return;
+      if (!mounted || reqSeq != _dashboardRequestSeq) return;
       setState(() {
         _kpis = (data['kpis'] as Map<String, dynamic>?) ?? {};
         _allLiveStores = (data['live_stores'] as List<LiveStoreHub>?) ?? [];
         _isLoading = false;
       });
     } on ApiException catch (e) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _dashboardRequestSeq) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.message;
+        if (cached == null) _loadError = e.message;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || reqSeq != _dashboardRequestSeq) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Unable to reach operations server. Check your connection and retry.';
+        if (cached == null) {
+          _loadError = 'Unable to reach operations server. Check your connection and retry.';
+        }
       });
     }
   }
@@ -223,10 +260,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   }
 
   Future<void> _openQuickCreate() async {
-    final changed = await showQuickCreateSheet(context);
-    if (changed == true && mounted) {
-      _loadDashboardData(isUserPull: true);
-    }
+    await showQuickCreateSheet(context);
   }
 
   Future<void> _pickDate() async {

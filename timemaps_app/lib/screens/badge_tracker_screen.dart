@@ -61,21 +61,33 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
   @override
   void initState() {
     super.initState();
+    ApiService.badgesVersion.addListener(_onExternalDataChanged);
+    ApiService.storesVersion.addListener(_onExternalDataChanged);
     _loadBadges();
   }
 
   @override
   void dispose() {
+    ApiService.badgesVersion.removeListener(_onExternalDataChanged);
+    ApiService.storesVersion.removeListener(_onExternalDataChanged);
     _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadBadges() async {
-    setState(() {
-      if (_allBadges.isEmpty) _isLoading = true;
-      _loadError = null;
-    });
+  void _onExternalDataChanged() {
+    if (mounted) _loadBadges(silent: true);
+  }
+
+  Future<void> _loadBadges({bool silent = false}) async {
+    if (!silent && _allBadges.isEmpty) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    } else if (_loadError != null) {
+      setState(() => _loadError = null);
+    }
     try {
       final badges = await ApiService.getBadges();
       if (!mounted) return;
@@ -87,13 +99,15 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.message;
+        if (!silent || _allBadges.isEmpty) _loadError = e.message;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Unable to load store badge passes. Check your connection and retry.';
+        if (!silent || _allBadges.isEmpty) {
+          _loadError = 'Unable to load store badge passes. Check your connection and retry.';
+        }
       });
     }
   }
@@ -121,21 +135,19 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
   }
 
   Future<void> _openUpdateSheet(BadgeModel badge) async {
-    final result = await showModalBottomSheet<bool>(
+    await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (ctx) => _BadgeUpdateSheet(badge: badge, stages: _stages),
     );
-    if (result == true && mounted) _loadBadges();
   }
 
   Future<void> _openCreateBadge() async {
-    final res = await Navigator.push(
+    await Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const CreateBadgePage()),
     );
-    if (res == true && mounted) _loadBadges();
   }
 
   @override

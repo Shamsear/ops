@@ -38,22 +38,32 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    ApiService.schedulesVersion.addListener(_onExternalDataChanged);
+    ApiService.storesVersion.addListener(_onExternalDataChanged);
     _loadSupervisorData();
   }
 
   @override
   void dispose() {
+    ApiService.schedulesVersion.removeListener(_onExternalDataChanged);
+    ApiService.storesVersion.removeListener(_onExternalDataChanged);
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadSupervisorData() async {
-    setState(() {
-      if (_myStores.isEmpty && _myDrops.isEmpty && _myCollections.isEmpty) {
+  void _onExternalDataChanged() {
+    if (mounted) _loadSupervisorData(silent: true);
+  }
+
+  Future<void> _loadSupervisorData({bool silent = false}) async {
+    if (!silent && _myStores.isEmpty && _myDrops.isEmpty && _myCollections.isEmpty) {
+      setState(() {
         _isLoading = true;
-      }
-      _loadError = null;
-    });
+        _loadError = null;
+      });
+    } else if (_loadError != null) {
+      setState(() => _loadError = null);
+    }
     try {
       final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
       final supFilter = widget.supervisor.role == 'OPS_ADMIN' ? null : widget.supervisor.id;
@@ -81,13 +91,17 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = e.message;
+        if (!silent || (_myStores.isEmpty && _myDrops.isEmpty && _myCollections.isEmpty)) {
+          _loadError = e.message;
+        }
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _loadError = 'Unable to load field hub data. Check connection and retry.';
+        if (!silent || (_myStores.isEmpty && _myDrops.isEmpty && _myCollections.isEmpty)) {
+          _loadError = 'Unable to load field hub data. Check connection and retry.';
+        }
       });
     }
   }
@@ -163,7 +177,6 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
 
     if (success) {
       AppHaptics.confirm();
-      await _loadSupervisorData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -172,9 +185,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
             label: 'Undo',
             onPressed: () async {
               final reverted = await ApiService.updateDropStatus(drop.id, 'PENDING');
-              if (mounted && reverted) {
-                _loadSupervisorData();
-              } else if (mounted) {
+              if (mounted && !reverted) {
                 _showSnack('Could not undo drop update.', isError: true);
               }
             },
@@ -201,7 +212,6 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
 
     if (success) {
       AppHaptics.confirm();
-      await _loadSupervisorData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -210,9 +220,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
             label: 'Undo',
             onPressed: () async {
               final reverted = await ApiService.updateCollectionStatus(col.id, 'PENDING');
-              if (mounted && reverted) {
-                _loadSupervisorData();
-              } else if (mounted) {
+              if (mounted && !reverted) {
                 _showSnack('Could not undo collection update.', isError: true);
               }
             },

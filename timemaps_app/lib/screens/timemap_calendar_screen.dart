@@ -49,6 +49,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   String _selectedChain = 'All';
   List<String> _chains = ['All'];
   Map<String, int> _matrixCampaignCounts = {};
+  int _matrixRequestSeq = 0;
+  bool _chainsStale = false;
 
   @override
   void initState() {
@@ -57,20 +59,38 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
+    ApiService.schedulesVersion.addListener(_onSchedulesChanged);
+    ApiService.storesVersion.addListener(_onStoresChanged);
     _loadAllData();
   }
 
   @override
   void dispose() {
+    ApiService.schedulesVersion.removeListener(_onSchedulesChanged);
+    ApiService.storesVersion.removeListener(_onStoresChanged);
     _tabController.dispose();
     super.dispose();
   }
 
-  Future<void> _loadAllData() async {
-    setState(() {
-      _isLoading = true;
-      _loadError = null;
-    });
+  void _onSchedulesChanged() {
+    if (mounted) _loadAllData(silent: true);
+  }
+
+  void _onStoresChanged() {
+    _chainsStale = true;
+    if (mounted) _loadAllData(silent: true);
+  }
+
+  Future<void> _loadAllData({bool silent = false}) async {
+    final showSkeleton = !silent && _schedules.isEmpty && _matrixStores.isEmpty;
+    if (showSkeleton) {
+      setState(() {
+        _isLoading = true;
+        _loadError = null;
+      });
+    } else if (_loadError != null) {
+      setState(() => _loadError = null);
+    }
     try {
       await Future.wait([
         _loadTimelineData(),
@@ -81,14 +101,18 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadError = e.message;
+          if (!silent || (_schedules.isEmpty && _matrixStores.isEmpty)) {
+            _loadError = e.message;
+          }
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadError = 'Unable to load schedule data. Check your connection and retry.';
+          if (!silent || (_schedules.isEmpty && _matrixStores.isEmpty)) {
+            _loadError = 'Unable to load schedule data. Check your connection and retry.';
+          }
         });
       }
     }
@@ -100,30 +124,55 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   }
 
   Future<void> _loadMatrixData() async {
-    final results = await Future.wait([
-      ApiService.getDistinctChains(),
-      ApiService.getMatrix(
-        emirate: _selectedEmirate == 'All' ? null : _selectedEmirate,
-        chain: _selectedChain == 'All' ? null : _selectedChain,
-      ),
-      if (_totalStoresCount == 0) ApiService.getStores(),
-    ]);
+    final reqSeq = ++_matrixRequestSeq;
+    final isUnfiltered = _selectedEmirate == 'All' && _selectedChain == 'All';
+    final needsExtraStores =
+        !isUnfiltered && (_chainsStale || _chains.length <= 1 || _totalStoresCount == 0);
+    final refreshStoresCache = _chainsStale;
+    _chainsStale = false;
 
-    final distinctChains = (results[0] as List<String>).toList()..sort();
-    final data = results[1] as Map<String, dynamic>;
-    if (results.length > 2) {
-      _totalStoresCount = (results[2] as List<StoreModel>).length;
-    }
+    final matrixFuture = ApiService.getMatrix(
+      emirate: _selectedEmirate == 'All' ? null : _selectedEmirate,
+      chain: _selectedChain == 'All' ? null : _selectedChain,
+    );
+    final storesFuture = needsExtraStores
+        ? ApiService.getStores(forceRefresh: refreshStoresCache)
+        : null;
+
+    final data = await matrixFuture;
+    final extraStores = storesFuture != null ? await storesFuture : null;
+    if (reqSeq != _matrixRequestSeq) return;
 
     final rawStores = (data['stores'] as List<dynamic>?) ?? [];
     final rawShifts = (data['shifts'] as List<dynamic>?) ?? [];
     final counts = (data['campaign_counts'] as Map<dynamic, dynamic>?) ?? {};
 
-    _chains = ['All', ...distinctChains.where((c) => c != 'All')];
-    _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
-    _matrixStores = rawStores
+    final parsedStores = rawStores
         .map((s) => StoreModel.fromJson(s as Map<String, dynamic>))
         .toList();
+
+    if (isUnfiltered) {
+      _totalStoresCount = parsedStores.length;
+      final chainSet = <String>{};
+      for (final s in parsedStores) {
+        if (s.chain != null && s.chain!.trim().isNotEmpty) chainSet.add(s.chain!.trim());
+        if (s.retailer.trim().isNotEmpty) chainSet.add(s.retailer.trim());
+      }
+      final sortedChains = chainSet.toList()..sort();
+      _chains = ['All', ...sortedChains.where((c) => c != 'All')];
+    } else if (extraStores != null) {
+      _totalStoresCount = extraStores.length;
+      final chainSet = <String>{};
+      for (final s in extraStores) {
+        if (s.chain != null && s.chain!.trim().isNotEmpty) chainSet.add(s.chain!.trim());
+        if (s.retailer.trim().isNotEmpty) chainSet.add(s.retailer.trim());
+      }
+      final sortedChains = chainSet.toList()..sort();
+      _chains = ['All', ...sortedChains.where((c) => c != 'All')];
+    }
+
+    _matrixCampaignCounts = counts.map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
+    _matrixStores = parsedStores;
     _matrixShifts = rawShifts;
 
     final dateSet = <String>{};
@@ -283,8 +332,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
             icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
             tooltip: 'Create or dispatch',
             onPressed: () async {
-              final changed = await showQuickCreateSheet(context);
-              if (changed == true && mounted) _loadAllData();
+              await showQuickCreateSheet(context);
             },
           ),
         const OperatorHeaderButton(),
