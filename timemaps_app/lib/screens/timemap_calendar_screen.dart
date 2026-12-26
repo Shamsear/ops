@@ -8,6 +8,7 @@ import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
+import 'create_project_page.dart';
 
 enum _CalendarGranularity { day, week, month }
 
@@ -669,6 +670,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     String name = fallbackName.isNotEmpty ? fallbackName : 'Campaign #$projectId';
     String clientName = '';
     String status = 'ACTIVE';
+    String? projectStartDate;
+    String? projectEndDate;
     List<String> activeDates = const [];
     double totalHours = 0;
     final dateSet = <String>{};
@@ -687,6 +690,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         }
         if ((projObj['status']?.toString().trim() ?? '').isNotEmpty) {
           status = projObj['status'].toString().trim();
+        }
+        if (projectStartDate == null && (projObj['start_date']?.toString().trim() ?? '').isNotEmpty) {
+          projectStartDate = projObj['start_date'].toString().split('T').first;
+        }
+        if (projectEndDate == null && (projObj['end_date']?.toString().trim() ?? '').isNotEmpty) {
+          projectEndDate = projObj['end_date'].toString().split('T').first;
         }
         if (activeDates.isEmpty && projObj['active_dates'] is List) {
           activeDates = ProjectModel.parseActiveDates(projObj['active_dates']);
@@ -753,6 +762,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       clientName: clientName,
       status: status,
       activeDates: activeDates,
+      projectStartDate: projectStartDate,
+      projectEndDate: projectEndDate,
       shiftCount: matching.length,
       totalHours: totalHours,
       firstDate: sortedDates.isNotEmpty ? sortedDates.first : null,
@@ -943,13 +954,48 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
             ),
           ],
           const SizedBox(height: 12),
-          AppButton.secondary(
-            label: 'View promoters & project details',
-            icon: Icons.open_in_new_rounded,
-            height: 44,
-            singleLine: true,
-            padding: const EdgeInsetsDirectional.symmetric(horizontal: 12, vertical: 10),
-            onPressed: () => _showProjectDetailsSheet(summary.id, fallbackName: summary.name),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Edit dates',
+                  icon: Icons.edit_calendar_outlined,
+                  height: 44,
+                  singleLine: true,
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CreateProjectPage(
+                          projectToEdit: ProjectModel(
+                            id: summary.id,
+                            name: summary.name,
+                            clientName: summary.clientName,
+                            status: summary.status,
+                            startDate: summary.projectStartDate ?? summary.firstDate,
+                            endDate: summary.projectEndDate ?? summary.lastDate,
+                            activeDates: summary.activeDates,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: AppButton.secondary(
+                  label: 'Full details',
+                  icon: Icons.open_in_new_rounded,
+                  height: 44,
+                  singleLine: true,
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
+                  onPressed: () =>
+                      _showProjectDetailsSheet(summary.id, fallbackName: summary.name),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1671,7 +1717,32 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     ],
                   ),
                   const SizedBox(height: 16),
-                  if (_selectedProjectId != summary.id)
+                  AppButton.secondary(
+                    label: 'Edit campaign & dates',
+                    icon: Icons.edit_calendar_outlined,
+                    singleLine: true,
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CreateProjectPage(
+                            projectToEdit: ProjectModel(
+                              id: summary.id,
+                              name: summary.name,
+                              clientName: summary.clientName,
+                              status: summary.status,
+                              startDate: summary.projectStartDate ?? summary.firstDate,
+                              endDate: summary.projectEndDate ?? summary.lastDate,
+                              activeDates: summary.activeDates,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  if (_selectedProjectId != summary.id) ...[
+                    const SizedBox(height: 10),
                     AppButton(
                       label: 'Filter Matrix to this project',
                       icon: Icons.filter_alt_outlined,
@@ -1684,6 +1755,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                         });
                       },
                     ),
+                  ],
                 ],
               ),
             ),
@@ -1810,6 +1882,8 @@ class _ProjectSummary {
   final String clientName;
   final String status;
   final List<String> activeDates;
+  final String? projectStartDate;
+  final String? projectEndDate;
   final int shiftCount;
   final double totalHours;
   final String? firstDate;
@@ -1823,6 +1897,8 @@ class _ProjectSummary {
     required this.clientName,
     required this.status,
     required this.activeDates,
+    this.projectStartDate,
+    this.projectEndDate,
     required this.shiftCount,
     required this.totalHours,
     required this.firstDate,

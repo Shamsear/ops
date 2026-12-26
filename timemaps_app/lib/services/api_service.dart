@@ -209,6 +209,75 @@ class ApiService {
     }
   }
 
+  static Future<ProjectModel?> updateProject({
+    required int projectId,
+    String? name,
+    String? clientName,
+    String? startDate,
+    String? endDate,
+    List<String>? activeDates,
+    bool clearActiveDates = false,
+    String? status,
+  }) async {
+    final normalizedActive = activeDates != null && activeDates.isNotEmpty
+        ? (activeDates
+            .map((d) => d.contains('T') ? d.split('T').first : d.trim())
+            .where((d) => d.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort())
+        : null;
+    final effectiveStart = normalizedActive != null ? normalizedActive.first : startDate;
+    final effectiveEnd = normalizedActive != null ? normalizedActive.last : endDate;
+
+    if (isPreviewMode) {
+      final updated = DemoData.updateProject(
+        projectId: projectId,
+        name: name,
+        clientName: clientName,
+        startDate: effectiveStart,
+        endDate: effectiveEnd,
+        activeDates: normalizedActive,
+        clearActiveDates: clearActiveDates,
+        status: status,
+      );
+      if (updated != null) {
+        _bumpMasterData();
+        _bumpSchedules();
+      }
+      return updated;
+    }
+    try {
+      final payload = <String, dynamic>{
+        if (name != null) 'name': name,
+        if (clientName != null) 'client_name': clientName,
+        if (effectiveStart != null) 'start_date': effectiveStart,
+        if (effectiveEnd != null) 'end_date': effectiveEnd,
+        if (clearActiveDates)
+          'active_dates': null
+        else if (normalizedActive != null)
+          'active_dates': normalizedActive,
+        if (status != null) 'status': status,
+      };
+      final res = await _http.patch(
+        Uri.parse('$baseUrl/projects?id=eq.$projectId'),
+        headers: writeHeaders,
+        body: jsonEncode(payload),
+      ).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(res.body);
+        if (list.isEmpty) return null;
+        _bumpMasterData();
+        _bumpSchedules();
+        return ProjectModel.fromJson(list.first);
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Update project error: $e');
+      return null;
+    }
+  }
+
   static Future<List<StoreModel>> getStores({
     String? emirate,
     bool forceRefresh = false,

@@ -200,6 +200,29 @@ void main() {
       );
       expect(ApiService.masterDataVersion.value, masterBefore + 1);
 
+      final schedBeforeUpdate = ApiService.schedulesVersion.value;
+      final editedProj = await ApiService.updateProject(
+        projectId: newProj.id,
+        activeDates: const ['2026-12-12', '2026-12-22'],
+        status: 'PLANNING',
+      );
+      expect(editedProj, isNotNull);
+      expect(editedProj!.status, 'PLANNING');
+      expect(editedProj.startDate, '2026-12-12');
+      expect(editedProj.endDate, '2026-12-22');
+      expect(editedProj.activeDates, ['2026-12-12', '2026-12-22']);
+      expect(ApiService.masterDataVersion.value, masterBefore + 2);
+      expect(ApiService.schedulesVersion.value, schedBeforeUpdate + 1);
+
+      final clearedProj = await ApiService.updateProject(
+        projectId: newProj.id,
+        startDate: '2026-12-01',
+        endDate: '2026-12-31',
+        clearActiveDates: true,
+      );
+      expect(clearedProj, isNotNull);
+      expect(clearedProj!.activeDates, isEmpty);
+
       final parsed = ProjectModel.fromJson({
         'id': 99,
         'name': 'Alt Days',

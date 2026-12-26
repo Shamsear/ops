@@ -458,6 +458,33 @@ class DemoData {
     return p;
   }
 
+  static ProjectModel? updateProject({
+    required int projectId,
+    String? name,
+    String? clientName,
+    String? startDate,
+    String? endDate,
+    List<String>? activeDates,
+    bool clearActiveDates = false,
+    String? status,
+  }) {
+    ensureSeeded();
+    final idx = _projects.indexWhere((p) => p.id == projectId);
+    if (idx == -1) return null;
+    final curr = _projects[idx];
+    final updated = ProjectModel(
+      id: curr.id,
+      name: name ?? curr.name,
+      clientName: clientName ?? curr.clientName,
+      status: status ?? curr.status,
+      startDate: startDate ?? curr.startDate,
+      endDate: endDate ?? curr.endDate,
+      activeDates: clearActiveDates ? const [] : (activeDates ?? curr.activeDates),
+    );
+    _projects[idx] = updated;
+    return updated;
+  }
+
   static List<StoreModel> getStores({String? emirate}) {
     ensureSeeded();
     final list = _stores.where((s) => emirate == null || emirate == 'All' || s.emirate == emirate).toList();
