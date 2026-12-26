@@ -954,13 +954,28 @@ class DemoData {
             })
         .toList();
 
-    final promById = {for (final p in _promoters) p.id: p.name};
+    final promById = {for (final p in _promoters) p.id: p};
+    final projById = {for (final p in _projects) p.id: p};
     final shifts = _shifts
         .where((s) => projectId == null || s['project_id'] == projectId)
-        .map((s) => {
-              ...s,
-              'promoters': {'name': promById[s['promoter_id']] ?? 'Unassigned'},
-            })
+        .map((s) {
+          final prom = promById[s['promoter_id']];
+          final proj = projById[s['project_id']];
+          return {
+            ...s,
+            'promoters': {
+              'name': prom?.name ?? 'Unassigned',
+              'phone': prom?.phone ?? '',
+            },
+            if (proj != null)
+              'projects': {
+                'id': proj.id,
+                'name': proj.name,
+                'client_name': proj.clientName,
+                'status': proj.status,
+              },
+          };
+        })
         .toList();
 
     final Map<String, Set<int>> dateCampaigns = {};

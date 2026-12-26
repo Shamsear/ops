@@ -1311,7 +1311,8 @@ class ApiService {
       if (emirate != null && emirate != 'All') storesUrl += '&emirate=eq.${Uri.encodeComponent(emirate)}';
       if (chain != null && chain != 'All') storesUrl += '&chain=eq.${Uri.encodeComponent(chain)}';
 
-      String shiftsBaseUrl = '$baseUrl/timemap_schedules?select=*,promoters(name)&order=shift_date.asc,id.asc';
+      String shiftsBaseUrl =
+          '$baseUrl/timemap_schedules?select=*,promoters(name,phone),projects(id,name,client_name,status)&order=shift_date.asc,id.asc';
       if (projectId != null) shiftsBaseUrl += '&project_id=eq.$projectId';
 
       // Fetch stores and the first shifts page concurrently instead of sequentially.

@@ -11,11 +11,13 @@ import '../widgets/widgets.dart';
 class CreateSchedulePage extends StatefulWidget {
   final int? preselectedStoreId;
   final int? preselectedProjectId;
+  final Set<String>? preselectedDates;
 
   const CreateSchedulePage({
     super.key,
     this.preselectedStoreId,
     this.preselectedProjectId,
+    this.preselectedDates,
   });
 
   @override
@@ -66,8 +68,18 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
   void initState() {
     super.initState();
     final now = DateTime.now();
-    _currentCalendarMonth = DateTime(now.year, now.month, 1);
-    _selectedDates.add(DateFormat('yyyy-MM-dd').format(now));
+    final seeded = widget.preselectedDates;
+    if (seeded != null && seeded.isNotEmpty) {
+      _selectedDates.addAll(seeded);
+      final sorted = seeded.toList()..sort();
+      final first = DateTime.tryParse(sorted.first);
+      _currentCalendarMonth = first != null
+          ? DateTime(first.year, first.month, 1)
+          : DateTime(now.year, now.month, 1);
+    } else {
+      _currentCalendarMonth = DateTime(now.year, now.month, 1);
+      _selectedDates.add(DateFormat('yyyy-MM-dd').format(now));
+    }
     _loadFormData();
   }
 
