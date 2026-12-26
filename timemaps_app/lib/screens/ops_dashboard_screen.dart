@@ -61,6 +61,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   late int _currentNavIndex;
   late PageController _pageController;
   String _selectedEmirate = 'All';
+  int _selectedProjectId = 0; // 0 = All projects
+  List<ProjectModel> _projects = [];
   late DateTime _selectedDate;
   bool _isLoading = true;
   String? _loadError;
@@ -95,6 +97,8 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     );
     ApiService.schedulesVersion.addListener(_onExternalDataChanged);
     ApiService.storesVersion.addListener(_onExternalDataChanged);
+    ApiService.masterDataVersion.addListener(_onMasterDataChanged);
+    _loadProjects();
     _loadDashboardData();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -109,6 +113,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   void dispose() {
     ApiService.schedulesVersion.removeListener(_onExternalDataChanged);
     ApiService.storesVersion.removeListener(_onExternalDataChanged);
+    ApiService.masterDataVersion.removeListener(_onMasterDataChanged);
     _searchDebounce?.cancel();
     _pageController.dispose();
     _searchController.dispose();
@@ -121,6 +126,19 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     _loadedCountsRangeKey = null;
     if (mounted) {
       _loadDashboardData(isUserPull: true, forceCounts: true);
+    }
+  }
+
+  void _onMasterDataChanged() {
+    if (mounted) _loadProjects();
+  }
+
+  Future<void> _loadProjects() async {
+    try {
+      final list = await ApiService.getProjects();
+      if (mounted) setState(() => _projects = list);
+    } catch (_) {
+      // Fall back to projects visible in the live dashboard payload.
     }
   }
 
@@ -326,19 +344,68 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     final dateShort = DateFormat('EEE, d MMM').format(_selectedDate);
     final query = _searchQuery.toLowerCase();
 
-    final filteredStores = _allLiveStores.where((s) {
+    final projectOptionsMap = <int, ({int id, String name, String client})>{};
+    for (final p in _projects) {
+      projectOptionsMap[p.id] = (id: p.id, name: p.name, client: p.clientName);
+    }
+    for (final s in _allLiveStores) {
+      for (final p in s.projects) {
+        projectOptionsMap.putIfAbsent(
+          p.projectId,
+          () => (id: p.projectId, name: p.projectName, client: ''),
+        );
+      }
+    }
+    final projectOptions = projectOptionsMap.values.toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final selectedProjectName =
+        _selectedProjectId == 0 ? null : projectOptionsMap[_selectedProjectId]?.name;
+    final selectedProjectNorm = selectedProjectName?.toLowerCase();
+
+    final filteredStores = <LiveStoreHub>[];
+    for (final s in _allLiveStores) {
       if (_selectedEmirate != 'All' &&
           !s.emirate.toLowerCase().contains(_selectedEmirate.toLowerCase())) {
-        return false;
+        continue;
       }
-      if (query.isEmpty) return true;
-      return s.storeName.toLowerCase().contains(query) ||
-          s.retailer.toLowerCase().contains(query) ||
-          s.supervisorName.toLowerCase().contains(query) ||
-          s.projects.any((p) =>
-              p.projectName.toLowerCase().contains(query) ||
-              p.promoters.any((shift) => shift.promoterName.toLowerCase().contains(query)));
-    }).toList();
+
+      final matchingProjects = _selectedProjectId == 0
+          ? s.projects
+          : s.projects
+              .where((p) =>
+                  p.projectId == _selectedProjectId ||
+                  (selectedProjectNorm != null &&
+                      p.projectName.toLowerCase() == selectedProjectNorm))
+              .toList();
+      if (matchingProjects.isEmpty) continue;
+
+      if (query.isNotEmpty) {
+        final matchStore = s.storeName.toLowerCase().contains(query) ||
+            s.retailer.toLowerCase().contains(query) ||
+            s.supervisorName.toLowerCase().contains(query);
+        final matchProject = matchingProjects.any((p) =>
+            p.projectName.toLowerCase().contains(query) ||
+            p.promoters.any((shift) => shift.promoterName.toLowerCase().contains(query)));
+        if (!matchStore && !matchProject) continue;
+      }
+
+      filteredStores.add(
+        _selectedProjectId == 0
+            ? s
+            : LiveStoreHub(
+                storeId: s.storeId,
+                storeName: s.storeName,
+                retailer: s.retailer,
+                emirate: s.emirate,
+                branchCode: s.branchCode,
+                storeContactPhone: s.storeContactPhone,
+                supervisorId: s.supervisorId,
+                supervisorName: s.supervisorName,
+                supervisorPhone: s.supervisorPhone,
+                projects: matchingProjects,
+              ),
+      );
+    }
 
     final distinctStaff = <int>{};
     for (final s in filteredStores) {
@@ -476,6 +543,31 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
           ),
         ),
 
+        // Project filter dropdown (kept directly on Home page)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: SearchableSelectField<int>.compact(
+              label: 'Project',
+              value: projectOptionsMap.containsKey(_selectedProjectId) ? _selectedProjectId : 0,
+              prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
+              options: [
+                const SearchableOption<int>(value: 0, label: 'All projects'),
+                ...projectOptions.map(
+                  (p) => SearchableOption<int>(
+                    value: p.id,
+                    label: p.name,
+                    subtitle: p.client.isNotEmpty ? p.client : null,
+                  ),
+                ),
+              ],
+              onChanged: (val) {
+                if (val != null) setState(() => _selectedProjectId = val);
+              },
+            ),
+          ),
+        ),
+
         // Emirate capsule filter row
         SliverToBoxAdapter(
           child: SizedBox(
@@ -504,9 +596,11 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
             padding: const EdgeInsets.only(bottom: 10),
             child: SectionHeader(
               title: 'Deployed stores',
-              subtitle: _selectedEmirate == 'All'
-                  ? '${filteredStores.length} stores across UAE'
-                  : '${filteredStores.length} stores in $_selectedEmirate',
+              subtitle: [
+                '${filteredStores.length} store${filteredStores.length == 1 ? '' : 's'}',
+                if (_selectedEmirate != 'All') 'in $_selectedEmirate' else 'across UAE',
+                if (selectedProjectName != null) '· $selectedProjectName',
+              ].join(' '),
               bottomGap: 0,
             ),
           ),
@@ -527,18 +621,25 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
             child: EmptyState(
               icon: Icons.storefront_outlined,
               title: 'No live stores for this view',
-              description: _searchQuery.isNotEmpty || _selectedEmirate != 'All'
+              description: _searchQuery.isNotEmpty ||
+                      _selectedEmirate != 'All' ||
+                      _selectedProjectId != 0
                   ? 'Clear your filters to see all scheduled deployments.'
                   : 'Schedule shifts for this date to populate live coverage.',
-              actionLabel: _searchQuery.isNotEmpty || _selectedEmirate != 'All'
+              actionLabel: _searchQuery.isNotEmpty ||
+                      _selectedEmirate != 'All' ||
+                      _selectedProjectId != 0
                   ? 'Clear filters'
                   : 'Schedule shifts',
               onAction: () async {
-                if (_searchQuery.isNotEmpty || _selectedEmirate != 'All') {
+                if (_searchQuery.isNotEmpty ||
+                    _selectedEmirate != 'All' ||
+                    _selectedProjectId != 0) {
                   _searchController.clear();
                   setState(() {
                     _searchQuery = '';
                     _selectedEmirate = 'All';
+                    _selectedProjectId = 0;
                   });
                 } else {
                   final res = await Navigator.push(
@@ -563,7 +664,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   Widget _buildCalendarDateStrip(DateTime today, AppTokens t) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final extraHeight = textScale > 1.0 ? (textScale - 1.0) * 84.0 : 0.0;
-    final stripHeight = 72.0 + extraHeight;
+    final stripHeight = 80.0 + extraHeight;
 
     return SizedBox(
       height: stripHeight,
@@ -627,19 +728,28 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                               : t.textPrimary,
                         ),
                       ),
-                      const SizedBox(height: 5),
-                      // Quiet campaign-density indicator
-                      AnimatedContainer(
-                        duration: appMotionDuration(context, 220),
-                        width: count == 0 ? 5 : (6.0 + (count.clamp(1, 5) * 3.0)),
-                        height: 3.5,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(AppRadius.full),
-                          color: count > 0
-                              ? (isSelected ? t.onInkPrimary : t.textMuted)
-                              : Colors.transparent,
-                        ),
-                      ),
+                      const SizedBox(height: 4),
+                      if (count > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '$count Cmp',
+                              maxLines: 1,
+                              softWrap: false,
+                              style: AppText.caption.copyWith(
+                                fontSize: 11.0,
+                                fontWeight: FontWeight.w600,
+                                color: isSelected
+                                    ? t.onInkPrimary.withValues(alpha: 0.85)
+                                    : t.accent,
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        const SizedBox(height: 14),
                     ],
                   ),
                 ),
@@ -940,9 +1050,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               formatShiftRange(p.startTime, p.endTime),
               style: AppText.mono.copyWith(color: t.textSecondary),
             ),
-            if (p.breakTimings != null && p.breakTimings!.isNotEmpty)
+            if (formatBreakTimings(p.breakTimings) != null)
               Text(
-                'Break ${p.breakTimings}',
+                'Break ${formatBreakTimings(p.breakTimings)}',
                 style: AppText.caption.copyWith(color: t.textMuted),
               ),
           ],

@@ -5,6 +5,7 @@ import 'package:timemaps_app/screens/badge_tracker_screen.dart';
 import 'package:timemaps_app/services/api_service.dart';
 import 'package:timemaps_app/services/notification_service.dart';
 import 'package:timemaps_app/theme/app_theme.dart';
+import 'package:timemaps_app/utils/format_utils.dart';
 import 'package:timemaps_app/widgets/widgets.dart';
 
 void main() {
@@ -302,6 +303,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(Text), findsOneWidget);
       expect(find.text('25'), findsOneWidget);
+    });
+  });
+
+  group('formatBreakTimings', () {
+    test('hides empty and placeholder values while preserving real break times', () {
+      expect(formatBreakTimings(null), isNull);
+      expect(formatBreakTimings(''), isNull);
+      expect(formatBreakTimings('None'), isNull);
+      expect(formatBreakTimings('  none  '), isNull);
+      expect(formatBreakTimings('No break'), isNull);
+      expect(formatBreakTimings('N/A'), isNull);
+      expect(formatBreakTimings('-'), isNull);
+      expect(formatBreakTimings('17:00 – 17:45'), '17:00 – 17:45');
     });
   });
 }

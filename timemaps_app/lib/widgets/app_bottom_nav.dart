@@ -57,9 +57,10 @@ class AppBottomNav extends StatelessWidget {
             Expanded(
               child: LiquidGlassSurface(
                 borderRadius: capsuleHeight / 2,
-                blurSigma: 14, // Readable fallback blur when shader unsupported
-                useShader: true, // Single-pass optical refraction + micro-diffusion on Impeller
-                refractStrength: 12.0,
+                // Hardware mip-mapped Gaussian blur melts dark scrolled text behind labels
+                // into soft color clouds while preserving live translucent Liquid Glass feel.
+                blurSigma: 22,
+                useShader: false,
                 padding: const EdgeInsets.all(4),
                 child: SizedBox(
                   height: capsuleHeight - 8,

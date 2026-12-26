@@ -467,9 +467,8 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                             style: AppText.caption.copyWith(color: t.textMuted)),
                                         const SizedBox(height: 2),
                                         Text(
-                                          _myShift!.breakTimings?.isNotEmpty == true
-                                              ? _myShift!.breakTimings!
-                                              : 'Unscheduled',
+                                          formatBreakTimings(_myShift!.breakTimings) ??
+                                              'Unscheduled',
                                           style: AppText.mono.copyWith(
                                             fontSize: 13,
                                             color: t.warning,

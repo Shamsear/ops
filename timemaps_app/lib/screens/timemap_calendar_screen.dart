@@ -58,6 +58,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   List<String> _chains = ['All'];
   Map<String, int> _matrixCampaignCounts = {};
   List<_ProjectOption> _projectOptions = [];
+  List<ProjectModel> _allProjects = [];
   int _matrixRequestSeq = 0;
   bool _chainsStale = false;
 
@@ -70,6 +71,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     });
     ApiService.schedulesVersion.addListener(_onSchedulesChanged);
     ApiService.storesVersion.addListener(_onStoresChanged);
+    ApiService.masterDataVersion.addListener(_onMasterDataChanged);
     _loadAllData();
   }
 
@@ -77,6 +79,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   void dispose() {
     ApiService.schedulesVersion.removeListener(_onSchedulesChanged);
     ApiService.storesVersion.removeListener(_onStoresChanged);
+    ApiService.masterDataVersion.removeListener(_onMasterDataChanged);
     _tabController.dispose();
     super.dispose();
   }
@@ -87,6 +90,10 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
 
   void _onStoresChanged() {
     _chainsStale = true;
+    if (mounted) _loadAllData(silent: true);
+  }
+
+  void _onMasterDataChanged() {
     if (mounted) _loadAllData(silent: true);
   }
 
@@ -144,13 +151,16 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       emirate: _selectedEmirate == 'All' ? null : _selectedEmirate,
       chain: _selectedChain == 'All' ? null : _selectedChain,
     );
+    final projectsFuture = ApiService.getProjects().catchError((_) => _allProjects);
     final storesFuture = needsExtraStores
         ? ApiService.getStores(forceRefresh: refreshStoresCache)
         : null;
 
     final data = await matrixFuture;
+    final fetchedProjects = await projectsFuture;
     final extraStores = storesFuture != null ? await storesFuture : null;
     if (reqSeq != _matrixRequestSeq) return;
+    _allProjects = fetchedProjects;
 
     final rawStores = (data['stores'] as List<dynamic>?) ?? [];
     final rawShifts = (data['shifts'] as List<dynamic>?) ?? [];
@@ -195,7 +205,16 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     _matrixShifts = rawShifts;
 
     final dateSet = <String>{};
-    final projectsMap = <int, _ProjectOption>{};
+    final projectsMap = <int, _ProjectOption>{
+      for (final p in _allProjects)
+        p.id: _ProjectOption(
+          id: p.id,
+          name: p.name,
+          clientName: p.clientName,
+          status: p.status,
+          shiftCount: 0,
+        ),
+    };
     _shiftLookup.clear();
 
     for (final s in _matrixShifts) {
@@ -423,10 +442,39 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     );
   }
 
+  Widget _buildProjectFilterField(AppTokens t) {
+    return SearchableSelectField<int>.compact(
+      label: 'Project',
+      value: _projectOptions.any((p) => p.id == _selectedProjectId) ? _selectedProjectId : 0,
+      prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
+      options: [
+        const SearchableOption<int>(value: 0, label: 'All projects'),
+        ..._projectOptions.map(
+          (p) => SearchableOption<int>(
+            value: p.id,
+            label: p.name,
+            subtitle:
+                '${p.clientName.isNotEmpty ? "${p.clientName} · " : ""}${p.shiftCount} shift${p.shiftCount == 1 ? '' : 's'}',
+          ),
+        ),
+      ],
+      onChanged: (val) {
+        if (val != null) setState(() => _selectedProjectId = val);
+      },
+    );
+  }
+
   List<Widget> _buildTimelineSlivers(AppTokens t) {
     if (_schedules.isEmpty) {
-      return const [
-        SliverToBoxAdapter(
+      return [
+        if (_projectOptions.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildProjectFilterField(t),
+            ),
+          ),
+        const SliverToBoxAdapter(
           child: EmptyState(
             icon: Icons.calendar_month_outlined,
             title: 'No shifts scheduled today',
@@ -436,29 +484,77 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       ];
     }
 
+    final selectedProjName = _selectedProjectId == 0
+        ? null
+        : _projectOptions.where((p) => p.id == _selectedProjectId).firstOrNull?.name;
+    final selectedNorm = selectedProjName?.toLowerCase();
+
+    final visibleStores = <LiveStoreHub>[];
     final activeCampaigns = <String>{};
     for (final s in _schedules) {
-      for (final p in s.projects) {
+      final matchingProjects = _selectedProjectId == 0
+          ? s.projects
+          : s.projects
+              .where((p) =>
+                  p.projectId == _selectedProjectId ||
+                  (selectedNorm != null && p.projectName.toLowerCase() == selectedNorm))
+              .toList();
+      if (matchingProjects.isEmpty) continue;
+      for (final p in matchingProjects) {
         activeCampaigns.add(p.projectName);
       }
+      visibleStores.add(
+        _selectedProjectId == 0
+            ? s
+            : LiveStoreHub(
+                storeId: s.storeId,
+                storeName: s.storeName,
+                retailer: s.retailer,
+                emirate: s.emirate,
+                branchCode: s.branchCode,
+                storeContactPhone: s.storeContactPhone,
+                supervisorId: s.supervisorId,
+                supervisorName: s.supervisorName,
+                supervisorPhone: s.supervisorPhone,
+                projects: matchingProjects,
+              ),
+      );
     }
 
     return [
       SliverToBoxAdapter(
         child: Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _buildProjectFilterField(t),
+        ),
+      ),
+      if (visibleStores.isEmpty)
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.event_busy_outlined,
+            title: 'No shifts for this project today',
+            description: 'Switch to Matrix to view all scheduled dates or clear the filter.',
+            actionLabel: 'Show all projects',
+            onAction: () => setState(() => _selectedProjectId = 0),
+          ),
+        )
+      else ...[
+      SliverToBoxAdapter(
+        child: Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: SectionHeader(
             title: 'Today\'s roster',
-            subtitle: '${activeCampaigns.length} campaigns across ${_schedules.length} stores',
+            subtitle:
+                '${activeCampaigns.length} campaign${activeCampaigns.length == 1 ? '' : 's'} across ${visibleStores.length} store${visibleStores.length == 1 ? '' : 's'}',
             bottomGap: 0,
           ),
         ),
       ),
       SliverList.separated(
-        itemCount: _schedules.length,
+        itemCount: visibleStores.length,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (ctx, idx) {
-          final store = _schedules[idx];
+          final store = visibleStores[idx];
           return AppCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -596,6 +692,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           );
         },
       ),
+      ],
     ];
   }
 
@@ -1007,9 +1104,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final double storeColWidth = screenW < 360 ? 128.0 : 164.0;
     final double baseColWidth = switch (_granularity) {
-      _CalendarGranularity.day => textScale > 1.2 ? 86.0 : 68.0,
-      _CalendarGranularity.week => textScale > 1.2 ? 112.0 : 94.0,
-      _CalendarGranularity.month => textScale > 1.2 ? 98.0 : 84.0,
+      _CalendarGranularity.day => textScale > 1.2 ? 90.0 : 74.0,
+      _CalendarGranularity.week => textScale > 1.2 ? 116.0 : 98.0,
+      _CalendarGranularity.month => textScale > 1.2 ? 102.0 : 88.0,
     };
     final double headerHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
     final double rowHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 52.0 : 0.0);
@@ -1048,25 +1145,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Project selector (full width so campaign names never truncate)
-        SearchableSelectField<int>.compact(
-          label: 'Project',
-          value: _selectedProjectId,
-          prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
-          options: [
-            const SearchableOption<int>(value: 0, label: 'All projects'),
-            ..._projectOptions.map(
-              (p) => SearchableOption<int>(
-                value: p.id,
-                label: p.name,
-                subtitle:
-                    '${p.clientName.isNotEmpty ? "${p.clientName} · " : ""}${p.shiftCount} shifts',
-              ),
-            ),
-          ],
-          onChanged: (val) {
-            if (val != null) setState(() => _selectedProjectId = val);
-          },
-        ),
+        _buildProjectFilterField(t),
         const SizedBox(height: 8),
         Row(
           children: [
@@ -1317,11 +1396,17 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     _showMatrixCellSheet(store, bucket, shifts);
                   },
                   child: Container(
-                    constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    width: (width - 14).clamp(40.0, 62.0),
+                    height: 36,
                     decoration: BoxDecoration(
                       color: cellBg,
                       borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: shiftCount >= highThreshold
+                            ? Colors.transparent
+                            : t.accent.withValues(alpha: isDark ? 0.24 : 0.14),
+                        width: 0.8,
+                      ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
@@ -1503,171 +1588,200 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       builder: (ctx) {
         final t = ctx.tokens;
         final maxH = MediaQuery.sizeOf(ctx).height * 0.88;
+        final intFmt = NumberFormat('#,##0');
         final hoursStr = summary.totalHours == summary.totalHours.roundToDouble()
-            ? '${summary.totalHours.round()}'
-            : summary.totalHours.toStringAsFixed(1);
+            ? intFmt.format(summary.totalHours.round())
+            : NumberFormat('#,##0.0').format(summary.totalHours);
 
         return SafeArea(
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxH),
-            child: SingleChildScrollView(
-              padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 38,
-                      height: 4,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      decoration: BoxDecoration(
-                        color: t.borderStrong,
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                      ),
-                    ),
-                  ),
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Pinned header so campaign title, status, and close button never scroll off.
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 12, 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              summary.name,
-                              style: AppText.titleLarge.copyWith(color: t.textPrimary),
-                              softWrap: true,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${summary.clientName.isNotEmpty ? "${summary.clientName} · " : ""}${_formatDateSpan(summary.firstDate, summary.lastDate)}',
-                              style: AppText.caption.copyWith(color: t.textMuted),
-                              softWrap: true,
-                            ),
-                          ],
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 12),
+                          decoration: BoxDecoration(
+                            color: t.borderStrong,
+                            borderRadius: BorderRadius.circular(AppRadius.full),
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      StatusBadge.fromStatus(summary.status),
-                    ],
-                  ),
-                  if (summary.activeDates.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final run in _formatActiveDateRuns(summary.activeDates))
-                          _MetricPill(label: run, icon: Icons.calendar_today_outlined),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  KpiStrip(
-                    items: [
-                      KpiStripItem(
-                        label: 'Promoters',
-                        value: '${summary.promoters.length}',
-                        icon: Icons.people_rounded,
-                        valueColor: t.accent,
-                      ),
-                      KpiStripItem(
-                        label: 'Stores',
-                        value: '${summary.stores.length}',
-                        icon: Icons.storefront_rounded,
-                      ),
-                      KpiStripItem(
-                        label: 'Shifts',
-                        value: '${summary.shiftCount}',
-                        icon: Icons.event_note_rounded,
-                      ),
-                      KpiStripItem(
-                        label: 'Total hours',
-                        value: hoursStr,
-                        icon: Icons.schedule_rounded,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  SectionHeader(
-                    title: 'Promoters working',
-                    subtitle: '${summary.promoters.length} assigned staff',
-                    bottomGap: 8,
-                  ),
-                  if (summary.promoters.isEmpty)
-                    AppCard.flat(
-                      child: Text(
-                        'No promoters assigned to this project yet.',
-                        style: AppText.bodySmall.copyWith(color: t.textSecondary),
-                      ),
-                    )
-                  else
-                    AppCard.grouped(
-                      children: [
-                        for (final p in summary.promoters)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.symmetric(
-                              horizontal: 14,
-                              vertical: 12,
-                            ),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    InitialsAvatar(name: p.name, size: 36),
-                                    const SizedBox(width: 10),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            p.name,
-                                            style: AppText.bodyBold.copyWith(color: t.textPrimary),
-                                            softWrap: true,
-                                          ),
-                                          Text(
-                                            '${p.shiftCount} shift${p.shiftCount == 1 ? '' : 's'} · ${p.totalHours == p.totalHours.roundToDouble() ? p.totalHours.round() : p.totalHours.toStringAsFixed(1)} hrs',
-                                            style: AppText.caption.copyWith(color: t.textMuted),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    if (p.phone.isNotEmpty) ...[
-                                      IconButton(
-                                        tooltip: 'Call ${p.name}',
-                                        visualDensity: VisualDensity.compact,
-                                        icon: Icon(Icons.phone_outlined, size: 19, color: t.accent),
-                                        onPressed: () => _launchPhone(p.phone),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'WhatsApp ${p.name}',
-                                        visualDensity: VisualDensity.compact,
-                                        icon: Icon(
-                                          Icons.chat_bubble_outline_rounded,
-                                          size: 18,
-                                          color: t.success,
-                                        ),
-                                        onPressed: () => _launchWhatsApp(p.phone),
-                                      ),
-                                    ],
-                                  ],
+                                Text(
+                                  summary.name,
+                                  style: AppText.titleLarge.copyWith(color: t.textPrimary),
+                                  softWrap: true,
                                 ),
-                                if (p.storeNames.isNotEmpty) ...[
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    p.storeNames.join(' · '),
-                                    style: AppText.caption.copyWith(color: t.textSecondary),
-                                    softWrap: true,
-                                  ),
-                                ],
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${summary.clientName.isNotEmpty ? "${summary.clientName} · " : ""}${_formatDateSpan(summary.firstDate, summary.lastDate)}',
+                                  style: AppText.caption.copyWith(color: t.textMuted),
+                                  softWrap: true,
+                                ),
                               ],
                             ),
                           ),
-                      ],
-                    ),
+                          const SizedBox(width: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: StatusBadge.fromStatus(summary.status),
+                          ),
+                          IconButton(
+                            tooltip: 'Close',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(Icons.close_rounded, size: 20, color: t.textMuted),
+                            onPressed: () => Navigator.pop(ctx),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: t.borderSubtle),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsetsDirectional.fromSTEB(20, 14, 20, 24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (summary.activeDates.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: [
+                              for (final run in _formatActiveDateRuns(summary.activeDates))
+                                _MetricPill(label: run, icon: Icons.calendar_today_outlined),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+                        KpiStrip(
+                          items: [
+                            KpiStripItem(
+                              label: 'Promoters',
+                              value: intFmt.format(summary.promoters.length),
+                              icon: Icons.people_rounded,
+                              valueColor: t.accent,
+                            ),
+                            KpiStripItem(
+                              label: 'Stores',
+                              value: intFmt.format(summary.stores.length),
+                              icon: Icons.storefront_rounded,
+                            ),
+                            KpiStripItem(
+                              label: 'Shifts',
+                              value: intFmt.format(summary.shiftCount),
+                              icon: Icons.event_note_rounded,
+                            ),
+                            KpiStripItem(
+                              label: 'Total hours',
+                              value: hoursStr,
+                              icon: Icons.schedule_rounded,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+                        SectionHeader(
+                          title: 'Promoters working',
+                          subtitle: '${summary.promoters.length} assigned staff',
+                          bottomGap: 8,
+                        ),
+                        if (summary.promoters.isEmpty)
+                          AppCard.flat(
+                            child: Text(
+                              'No promoters assigned to this project yet.',
+                              style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                            ),
+                          )
+                        else
+                          AppCard.grouped(
+                            children: [
+                              for (final p in summary.promoters)
+                                Padding(
+                                  padding: const EdgeInsetsDirectional.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        crossAxisAlignment: CrossAxisAlignment.center,
+                                        children: [
+                                          InitialsAvatar(name: p.name, size: 36),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  p.name,
+                                                  style: AppText.bodyBold
+                                                      .copyWith(color: t.textPrimary),
+                                                  softWrap: true,
+                                                ),
+                                                Text(
+                                                  '${intFmt.format(p.shiftCount)} shift${p.shiftCount == 1 ? '' : 's'} · ${p.totalHours == p.totalHours.roundToDouble() ? intFmt.format(p.totalHours.round()) : NumberFormat('#,##0.0').format(p.totalHours)} hrs',
+                                                  style:
+                                                      AppText.caption.copyWith(color: t.textMuted),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (p.phone.isNotEmpty) ...[
+                                            IconButton(
+                                              tooltip: 'Call ${p.name}',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: Icon(
+                                                Icons.phone_outlined,
+                                                size: 19,
+                                                color: t.accent,
+                                              ),
+                                              onPressed: () => _launchPhone(p.phone),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'WhatsApp ${p.name}',
+                                              visualDensity: VisualDensity.compact,
+                                              icon: Icon(
+                                                Icons.chat_bubble_outline_rounded,
+                                                size: 18,
+                                                color: t.success,
+                                              ),
+                                              onPressed: () => _launchWhatsApp(p.phone),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                      if (p.storeNames.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        _ExpandableStoreList(
+                                          stores: p.storeNames.toList()..sort(),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
                   const SizedBox(height: 18),
                   SectionHeader(
                     title: 'Stores covered',
@@ -1757,7 +1871,10 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     ),
                   ],
                 ],
-              ),
+                ),
+                ),
+                ),
+              ],
             ),
           ),
         );
@@ -1941,4 +2058,72 @@ class _StoreWorkSummary {
     required this.retailer,
     required this.emirate,
   });
+}
+
+class _ExpandableStoreList extends StatefulWidget {
+  final List<String> stores;
+  const _ExpandableStoreList({required this.stores});
+
+  @override
+  State<_ExpandableStoreList> createState() => _ExpandableStoreListState();
+}
+
+class _ExpandableStoreListState extends State<_ExpandableStoreList> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final total = widget.stores.length;
+    final previewCount = total <= 2 ? total : 1;
+    final visible = _expanded ? widget.stores : widget.stores.take(previewCount).toList();
+    final remaining = total - visible.length;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final s in visible)
+              Container(
+                constraints: const BoxConstraints(maxWidth: 260),
+                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: t.surfaceSubtle,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  s,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(fontSize: 11.5, color: t.textSecondary),
+                ),
+              ),
+            if (remaining > 0 || (_expanded && total > 2))
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Container(
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: t.accentSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _expanded ? 'Show less' : '+$remaining more store${remaining == 1 ? '' : 's'}',
+                    style: AppText.caption.copyWith(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: t.accent,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
 }

@@ -670,9 +670,9 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                                   style: AppText.mono.copyWith(fontSize: 12, color: t.textMuted),
                                   softWrap: true,
                                 ),
-                                if (p.breakTimings != null && p.breakTimings!.isNotEmpty)
+                                if (formatBreakTimings(p.breakTimings) != null)
                                   Text(
-                                    'Break ${p.breakTimings}',
+                                    'Break ${formatBreakTimings(p.breakTimings)}',
                                     style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
                                     softWrap: true,
                                   ),

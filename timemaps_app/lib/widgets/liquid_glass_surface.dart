@@ -50,7 +50,7 @@ class LiquidGlassSurface extends StatefulWidget {
     required this.child,
     this.borderRadius = 30.0,
     this.padding,
-    this.blurSigma = 14.0,
+    this.blurSigma = 22.0,
     this.refractStrength = 12.0,
     this.useShader = true,
     this.showShadow = true,

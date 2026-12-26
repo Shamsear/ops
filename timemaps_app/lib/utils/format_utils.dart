@@ -13,6 +13,24 @@ String formatShiftRange(String start, String end) {
   return '${formatTimeSafe(start)} – ${formatTimeSafe(end)}';
 }
 
+/// Returns a displayable break timing string, or `null` when empty or a
+/// placeholder such as `"None"`, `"No break"`, `"N/A"`, `"-"`, or `"null"`.
+String? formatBreakTimings(String? raw) {
+  final trimmed = raw?.trim() ?? '';
+  if (trimmed.isEmpty) return null;
+  final lower = trimmed.toLowerCase();
+  if (lower == 'none' ||
+      lower == 'no break' ||
+      lower == 'n/a' ||
+      lower == 'na' ||
+      lower == '-' ||
+      lower == '—' ||
+      lower == 'null') {
+    return null;
+  }
+  return trimmed;
+}
+
 String formatRoleLabel(String role) {
   switch (role.trim().toUpperCase()) {
     case 'OPS_ADMIN':
