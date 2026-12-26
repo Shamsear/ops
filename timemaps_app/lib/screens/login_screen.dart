@@ -17,7 +17,8 @@ const bool _kEnableDemoPersonas = bool.fromEnvironment(
 );
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  final bool animateEntrance;
+  const LoginScreen({super.key, this.animateEntrance = true});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -108,9 +109,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     unawaited(NotificationService.requestPermission());
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => target),
-    );
+    Navigator.of(context).pushReplacement(fadeAuthRoute(target));
   }
 
   void _openDemoSheet() {
@@ -304,6 +303,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           MotionEntrance(
                             index: 0,
+                            skip: !widget.animateEntrance,
                             child: Center(
                               child: Column(
                                 children: [
@@ -314,14 +314,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                     decoration: BoxDecoration(
                                       color: Colors.white,
                                       borderRadius: BorderRadius.circular(20),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: t.accent.withValues(alpha: 0.20),
-                                          blurRadius: 24,
-                                          offset: const Offset(0, 8),
-                                        ),
-                                        ...t.cardShadow,
-                                      ],
+                                      border: Border.all(color: t.cardHairline, width: 0.8),
+                                      boxShadow: t.cardShadow,
                                     ),
                                     child: Image.asset(
                                       'assets/images/iml_app_icon.png',
@@ -350,13 +344,17 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: 28),
                           MotionEntrance(
                             index: 1,
+                            skip: !widget.animateEntrance,
                             child: ShakeOnError(
                               trigger: _errorShakeCount,
-                              child: LiquidGlassSurface(
-                                borderRadius: 28,
-                                blurSigma: 10,
-                                refractStrength: 10,
+                              child: Container(
                                 padding: const EdgeInsets.all(22),
+                                decoration: BoxDecoration(
+                                  color: t.surface,
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(color: t.cardHairline, width: 0.8),
+                                  boxShadow: t.cardShadow,
+                                ),
                                 child: AutofillGroup(
                                   child: Column(
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,6 +445,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 14),
                             MotionEntrance(
                               index: 2,
+                              skip: !widget.animateEntrance,
                               child: Center(
                                 child: AppButton.text(
                                   label: 'Use demo account',

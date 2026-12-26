@@ -26,21 +26,21 @@ abstract final class AppHaptics {
 /// Tokenized 2026 motion language blending Material 3 Expressive spring physics
 /// with Emil Kowalski's crisp timing discipline.
 abstract final class AppMotion {
-  // Custom strong curves (never sluggish ease-in on UI controls).
-  static const Curve easeOutStrong = Cubic(0.23, 1.0, 0.32, 1.0);
-  static const Curve easeInOutStrong = Cubic(0.77, 0.0, 0.175, 1.0);
-  static const Curve drawerCurve = Cubic(0.32, 0.72, 0.0, 1.0);
+  // Custom strong curves (snappy Apple/Linear feel — never sluggish or floaty).
+  static const Curve easeOutStrong = Cubic(0.16, 1.0, 0.28, 1.0);
+  static const Curve easeInOutStrong = Cubic(0.65, 0.0, 0.25, 1.0);
+  static const Curve drawerCurve = Cubic(0.28, 0.80, 0.22, 1.0);
   static const Curve digitCurve = Cubic(0.16, 1.0, 0.3, 1.0);
 
-  // Durations
-  static const Duration pressDown = Duration(milliseconds: 110);
-  static const Duration pressUp = Duration(milliseconds: 160);
-  static const Duration quick = Duration(milliseconds: 160);
-  static const Duration standard = Duration(milliseconds: 220);
-  static const Duration enter = Duration(milliseconds: 280);
-  static const Duration exit = Duration(milliseconds: 180);
-  static const Duration digitRoll = Duration(milliseconds: 440);
-  static const Duration staggerStep = Duration(milliseconds: 42);
+  // Durations — crisp and responsive across 60/120Hz displays
+  static const Duration pressDown = Duration(milliseconds: 65);
+  static const Duration pressUp = Duration(milliseconds: 95);
+  static const Duration quick = Duration(milliseconds: 100);
+  static const Duration standard = Duration(milliseconds: 140);
+  static const Duration enter = Duration(milliseconds: 150);
+  static const Duration exit = Duration(milliseconds: 110);
+  static const Duration digitRoll = Duration(milliseconds: 240);
+  static const Duration staggerStep = Duration(milliseconds: 18);
   static const double pressScaleValue = 0.96;
   static const double cardPressScaleValue = 0.985;
 
@@ -91,13 +91,9 @@ class FluidPageTransitionsBuilder extends PageTransitionsBuilder {
       curve: AppMotion.easeOutStrong,
       reverseCurve: AppMotion.drawerCurve,
     );
-    final secondary = CurvedAnimation(
-      parent: secondaryAnimation,
-      curve: AppMotion.easeOutStrong,
-    );
 
     final isRtl = Directionality.of(context) == TextDirection.rtl;
-    final beginX = isRtl ? -0.08 : 0.08;
+    final beginX = isRtl ? -0.04 : 0.04;
 
     return SlideTransition(
       position: Tween<Offset>(
@@ -106,15 +102,29 @@ class FluidPageTransitionsBuilder extends PageTransitionsBuilder {
       ).animate(curved),
       child: FadeTransition(
         opacity: Tween<double>(begin: 0.0, end: 1.0).animate(
-          CurvedAnimation(parent: animation, curve: const Interval(0.0, 0.65)),
+          CurvedAnimation(parent: animation, curve: const Interval(0.0, 0.45)),
         ),
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 1.0, end: 0.985).animate(secondary),
-          child: child,
-        ),
+        child: child,
       ),
     );
   }
+}
+
+/// Fast cross-fade route used for authentication/logout transitions so screens
+/// swap cleanly without sliding or flashing empty backdrops.
+PageRoute<T> fadeAuthRoute<T>(Widget page) {
+  return PageRouteBuilder<T>(
+    transitionDuration: const Duration(milliseconds: 150),
+    reverseTransitionDuration: const Duration(milliseconds: 120),
+    pageBuilder: (_, __, ___) => page,
+    transitionsBuilder: (context, animation, _, child) {
+      if (AppMotion.reducedMotion(context)) return child;
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: AppMotion.easeOutStrong),
+        child: child,
+      );
+    },
+  );
 }
 
 /// Tactile press-scale wrapper (`0.96` on press, instant release, zero bounce).
@@ -283,7 +293,7 @@ class _ShakeOnErrorState extends State<ShakeOnError>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 360),
+      duration: const Duration(milliseconds: 260),
     );
   }
 

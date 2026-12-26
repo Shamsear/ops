@@ -115,7 +115,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
   void _onSearchChanged(String val) {
     setState(() {});
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 140), () {
       if (mounted) setState(() => _searchQuery = val.trim().toLowerCase());
     });
   }
@@ -409,7 +409,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
                           Positioned.fill(child: ColoredBox(color: t.surfaceSubtle)),
                           TweenAnimationBuilder<double>(
                             tween: Tween<double>(end: stage >= step ? 1.0 : 0.0),
-                            duration: AppMotion.duration(context, const Duration(milliseconds: 380)),
+                            duration: AppMotion.duration(context, const Duration(milliseconds: 180)),
                             curve: AppMotion.easeOutStrong,
                             builder: (context, val, _) => FractionallySizedBox(
                               widthFactor: val,

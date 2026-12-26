@@ -32,7 +32,7 @@ Future<void> confirmAndSignOut(BuildContext context) async {
   if (confirmed == true && context.mounted) {
     ApiService.exitPreviewMode();
     Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
+      fadeAuthRoute(const LoginScreen(animateEntrance: false)),
       (_) => false,
     );
   }
@@ -190,7 +190,7 @@ void showOperatorProfileSheet(BuildContext context) {
                   ApiService.exitPreviewMode();
                   if (!context.mounted) return;
                   Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
+                    fadeAuthRoute(const LoginScreen(animateEntrance: false)),
                     (_) => false,
                   );
                 },
@@ -228,7 +228,7 @@ class OperatorHeaderButton extends StatelessWidget {
           showOperatorProfileSheet(context);
         } else {
           Navigator.of(context).pushAndRemoveUntil(
-            MaterialPageRoute(builder: (_) => const LoginScreen()),
+            fadeAuthRoute(const LoginScreen(animateEntrance: false)),
             (_) => false,
           );
         }

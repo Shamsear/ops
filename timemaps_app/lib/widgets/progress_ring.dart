@@ -25,7 +25,7 @@ class ProgressRing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final target = progress.clamp(0.0, 1.0);
-    final duration = AppMotion.duration(context, const Duration(milliseconds: 550));
+    final duration = AppMotion.duration(context, const Duration(milliseconds: 260));
 
     return SizedBox(
       width: size,

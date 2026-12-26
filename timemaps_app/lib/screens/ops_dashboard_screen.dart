@@ -144,7 +144,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     final targetOffset = itemOffset - (viewportWidth / 2) + (_stripItemWidth / 2);
     final clamped = targetOffset.clamp(0.0, _dateStripController.position.maxScrollExtent);
 
-    final duration = appMotionDuration(context, 240);
+    final duration = appMotionDuration(context, 140);
     if (animate && duration > Duration.zero) {
       _dateStripController.animateTo(
         clamped,
@@ -239,7 +239,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   void _onSearchChanged(String val) {
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 220), () {
+    _searchDebounce = Timer(const Duration(milliseconds: 140), () {
       if (mounted) setState(() => _searchQuery = val.trim());
     });
   }
@@ -247,7 +247,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   void _switchTab(int idx) {
     if (idx == _currentNavIndex) return;
     setState(() => _currentNavIndex = idx);
-    final duration = appMotionDuration(context, 220);
+    final duration = appMotionDuration(context, 130);
     if (duration == Duration.zero) {
       _pageController.jumpToPage(idx);
     } else {

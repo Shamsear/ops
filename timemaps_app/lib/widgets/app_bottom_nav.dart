@@ -73,7 +73,7 @@ class AppBottomNav extends StatelessWidget {
                         children: [
                           // Glossy curved droplet active pill
                           AnimatedPositioned(
-                            duration: AppMotion.duration(context, const Duration(milliseconds: 240)),
+                            duration: AppMotion.duration(context, const Duration(milliseconds: 140)),
                             curve: AppMotion.easeOutStrong,
                             left: lensIndex * itemWidth,
                             top: 0,
