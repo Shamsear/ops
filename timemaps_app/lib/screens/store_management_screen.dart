@@ -385,6 +385,8 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                     label: 'Call',
                     icon: Icons.phone_rounded,
                     height: 44,
+                    singleLine: true,
+                    padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
                     onPressed: () async {
                       final cleanPhone = store.contactPhone!.replaceAll(RegExp(r'[^0-9+]'), '');
                       if (cleanPhone.isEmpty) {
@@ -419,6 +421,8 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                   label: 'Edit store',
                   icon: Icons.edit_rounded,
                   height: 44,
+                  singleLine: true,
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
                   onPressed: () => _openCreateOrEditStore(store),
                 ),
               ),

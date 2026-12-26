@@ -14,6 +14,7 @@ class AppButton extends StatelessWidget {
   final double height;
   final bool autoWidth;
   final EdgeInsetsGeometry? padding;
+  final bool singleLine;
 
   const AppButton({
     super.key,
@@ -26,6 +27,7 @@ class AppButton extends StatelessWidget {
     this.height = 48.0,
     this.autoWidth = false,
     this.padding,
+    this.singleLine = false,
   });
 
   const AppButton.secondary({
@@ -38,6 +40,7 @@ class AppButton extends StatelessWidget {
     this.height = 48.0,
     this.autoWidth = false,
     this.padding,
+    this.singleLine = false,
   }) : variant = AppButtonVariant.secondary;
 
   const AppButton.destructive({
@@ -50,6 +53,7 @@ class AppButton extends StatelessWidget {
     this.height = 48.0,
     this.autoWidth = false,
     this.padding,
+    this.singleLine = false,
   }) : variant = AppButtonVariant.destructive;
 
   const AppButton.text({
@@ -62,6 +66,7 @@ class AppButton extends StatelessWidget {
     this.height = 48.0,
     this.autoWidth = false,
     this.padding,
+    this.singleLine = false,
   }) : variant = AppButtonVariant.text;
 
   @override
@@ -106,14 +111,25 @@ class AppButton extends StatelessWidget {
             : AppText.bodyBold)
         .copyWith(color: fg);
 
-    final labelWidget = Text(
-      label,
-      style: textStyle,
-      softWrap: true,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.center,
-    );
+    final labelWidget = singleLine
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: textStyle,
+              softWrap: false,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+            ),
+          )
+        : Text(
+            label,
+            style: textStyle,
+            softWrap: true,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          );
 
     final content = Row(
       mainAxisAlignment: MainAxisAlignment.center,

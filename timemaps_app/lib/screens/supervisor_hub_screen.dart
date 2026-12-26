@@ -585,6 +585,8 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                     label: 'Photo',
                     icon: Icons.camera_alt_rounded,
                     height: 44,
+                    singleLine: true,
+                    padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
                     onPressed: () => _captureStandPhoto(store),
                   ),
                 ),
@@ -599,6 +601,8 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                     label: 'Call',
                     icon: Icons.phone_rounded,
                     height: 44,
+                    singleLine: true,
+                    padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
                     onPressed: () => _makeCall(
                       (store.storeContactPhone?.trim().isNotEmpty ?? false)
                           ? store.storeContactPhone!
@@ -617,6 +621,8 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                     label: 'Chat',
                     icon: Icons.chat_bubble_rounded,
                     height: 44,
+                    singleLine: true,
+                    padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 10),
                     onPressed: () => _openWhatsApp(
                       (store.storeContactPhone?.trim().isNotEmpty ?? false)
                           ? store.storeContactPhone!
@@ -660,11 +666,16 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                                   softWrap: true,
                                 ),
                                 Text(
-                                  '${formatShiftRange(p.startTime, p.endTime)}'
-                                  '${(p.breakTimings != null && p.breakTimings!.isNotEmpty) ? " · Break ${p.breakTimings}" : ""}',
+                                  formatShiftRange(p.startTime, p.endTime),
                                   style: AppText.mono.copyWith(fontSize: 12, color: t.textMuted),
                                   softWrap: true,
                                 ),
+                                if (p.breakTimings != null && p.breakTimings!.isNotEmpty)
+                                  Text(
+                                    'Break ${p.breakTimings}',
+                                    style: AppText.mono.copyWith(fontSize: 11.5, color: t.textMuted),
+                                    softWrap: true,
+                                  ),
                               ],
                             ),
                           ),
@@ -673,6 +684,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                             label: 'Audit',
                             icon: Icons.star_rounded,
                             autoWidth: true,
+                            singleLine: true,
                             height: 44,
                             onPressed: () {
                               Navigator.push(

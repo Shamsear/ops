@@ -606,6 +606,11 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                       label: 'Call',
                                       icon: Icons.phone_rounded,
                                       height: 44,
+                                      singleLine: true,
+                                      padding: const EdgeInsetsDirectional.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       onPressed: () => _makeCall(_assignedStore!.supervisorPhone),
                                     ),
                                   ),
@@ -615,6 +620,11 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                       label: 'WhatsApp',
                                       icon: Icons.chat_bubble_rounded,
                                       height: 44,
+                                      singleLine: true,
+                                      padding: const EdgeInsetsDirectional.symmetric(
+                                        horizontal: 10,
+                                        vertical: 10,
+                                      ),
                                       onPressed: () =>
                                           _openWhatsApp(_assignedStore!.supervisorPhone),
                                     ),
