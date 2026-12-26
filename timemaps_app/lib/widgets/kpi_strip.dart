@@ -31,8 +31,11 @@ class KpiStrip extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+        final hasIcons = items.any((item) => item.icon != null);
         final wide = constraints.maxWidth >= 560 ||
-            (items.length <= 3 && constraints.maxWidth >= 320 && textScale <= 1.25);
+            (items.length <= 3 &&
+                constraints.maxWidth >= (hasIcons ? 420 : 340) &&
+                textScale <= 1.2);
         if (wide) {
           return IntrinsicHeight(
             child: Row(
@@ -84,17 +87,9 @@ class KpiStrip extends StatelessWidget {
     final bg = item.isSelected ? t.accentSoft : t.surface;
     final fgValue = item.isSelected ? t.accent : (item.valueColor ?? t.textPrimary);
 
-    final content = Container(
+    final inner = Container(
       constraints: const BoxConstraints(minHeight: 62),
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        boxShadow: item.isSelected ? const <BoxShadow>[] : t.cardShadow,
-        border: item.isSelected
-            ? Border.all(color: t.accent.withOpacity(0.35), width: 1.5)
-            : null,
-      ),
       child: Row(
         children: [
           Expanded(
@@ -112,11 +107,15 @@ class KpiStrip extends StatelessWidget {
                   softWrap: true,
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  item.value,
-                  style: AppText.display.copyWith(
-                    fontSize: 22,
-                    color: fgValue,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    item.value,
+                    style: AppText.display.copyWith(
+                      fontSize: 22,
+                      color: fgValue,
+                    ),
                   ),
                 ),
               ],
@@ -138,19 +137,40 @@ class KpiStrip extends StatelessWidget {
       ),
     );
 
-    if (item.onTap == null) return content;
+    final decoration = BoxDecoration(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      boxShadow: item.isSelected ? const <BoxShadow>[] : t.cardShadow,
+      border: item.isSelected
+          ? Border.all(color: t.accent.withOpacity(0.35), width: 1.5)
+          : null,
+    );
+
+    if (item.onTap == null) {
+      return DecoratedBox(
+        decoration: decoration,
+        child: Material(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: inner,
+        ),
+      );
+    }
 
     return Semantics(
       button: true,
       selected: item.isSelected,
       label: '${item.label}: ${item.value}',
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: InkWell(
-          onTap: item.onTap,
+      child: DecoratedBox(
+        decoration: decoration,
+        child: Material(
+          color: bg,
           borderRadius: BorderRadius.circular(AppRadius.md),
-          child: content,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: item.onTap,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            child: inner,
+          ),
         ),
       ),
     );

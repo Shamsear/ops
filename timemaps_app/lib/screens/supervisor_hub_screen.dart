@@ -98,10 +98,14 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       return;
     }
     final uri = Uri.parse('tel:$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
-      _showSnack('Unable to place call to $phone.');
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else {
+        _showSnack('Unable to place call to $phone.');
+      }
+    } catch (_) {
+      _showSnack('Unable to place call to $phone.', isError: true);
     }
   }
 
@@ -112,10 +116,14 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       return;
     }
     final uri = Uri.parse('https://wa.me/$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
-      _showSnack('Unable to open WhatsApp for $phone.');
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        _showSnack('Unable to open WhatsApp for $phone.');
+      }
+    } catch (_) {
+      _showSnack('Unable to open WhatsApp for $phone.', isError: true);
     }
   }
 
@@ -134,12 +142,6 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
       if (photo != null && mounted) {
         _showSnack('Photo saved locally for ${store.storeName}. Cloud upload is not yet enabled.');
       }
-    } on ApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _loadError = e.message;
-      });
     } catch (_) {
       if (mounted) _showSnack('Camera unavailable on this device.', isError: true);
     }
@@ -246,7 +248,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
         content: Text(
           msg,
           style: AppText.bodySmall.copyWith(
-            color: isError ? Colors.white : context.tokens.onInkPrimary,
+            color: isError ? context.tokens.onAccent : context.tokens.onInkPrimary,
           ),
         ),
       ),
@@ -560,36 +562,49 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
           Row(
             children: [
               Expanded(
-                child: AppButton.secondary(
-                  label: 'Photo',
-                  icon: Icons.camera_alt_rounded,
-                  height: 38,
-                  onPressed: () => _captureStandPhoto(store),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: AppButton.secondary(
-                  label: 'Call',
-                  icon: Icons.phone_rounded,
-                  height: 38,
-                  onPressed: () => _makeCall(
-                    (store.storeContactPhone?.trim().isNotEmpty ?? false)
-                        ? store.storeContactPhone!
-                        : store.supervisorPhone,
+                child: Tooltip(
+                  message: 'Capture stand photo',
+                  child: AppButton.secondary(
+                    label: 'Photo',
+                    icon: Icons.camera_alt_rounded,
+                    height: 44,
+                    onPressed: () => _captureStandPhoto(store),
                   ),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: AppButton.secondary(
-                  label: 'Chat',
-                  icon: Icons.chat_bubble_rounded,
-                  height: 38,
-                  onPressed: () => _openWhatsApp(
-                    (store.storeContactPhone?.trim().isNotEmpty ?? false)
-                        ? store.storeContactPhone!
-                        : store.supervisorPhone,
+                child: Tooltip(
+                  message: (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                      ? 'Call store'
+                      : 'Call supervisor',
+                  child: AppButton.secondary(
+                    label: 'Call',
+                    icon: Icons.phone_rounded,
+                    height: 44,
+                    onPressed: () => _makeCall(
+                      (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                          ? store.storeContactPhone!
+                          : store.supervisorPhone,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Tooltip(
+                  message: (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                      ? 'WhatsApp store'
+                      : 'WhatsApp supervisor',
+                  child: AppButton.secondary(
+                    label: 'Chat',
+                    icon: Icons.chat_bubble_rounded,
+                    height: 44,
+                    onPressed: () => _openWhatsApp(
+                      (store.storeContactPhone?.trim().isNotEmpty ?? false)
+                          ? store.storeContactPhone!
+                          : store.supervisorPhone,
+                    ),
                   ),
                 ),
               ),
@@ -641,7 +656,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                             label: 'Audit',
                             icon: Icons.star_rounded,
                             autoWidth: true,
-                            height: 36,
+                            height: 44,
                             onPressed: () {
                               Navigator.push(
                                 context,

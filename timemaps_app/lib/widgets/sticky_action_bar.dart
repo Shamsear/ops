@@ -29,7 +29,8 @@ class StickyActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final bottomInset = MediaQuery.of(context).viewPadding.bottom;
+    final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     return Container(
       decoration: BoxDecoration(
@@ -56,27 +57,37 @@ class StickyActionBar extends StatelessWidget {
             const SizedBox(height: AppSpacing.sm),
           ],
           if (secondaryLabel != null)
-            Row(
-              children: [
-                Expanded(
-                  flex: 2,
-                  child: AppButton.secondary(
-                    label: secondaryLabel!,
-                    onPressed: onSecondaryPressed,
-                    icon: secondaryIcon,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  flex: 3,
-                  child: AppButton(
-                    label: primaryLabel,
-                    onPressed: onPrimaryPressed,
-                    loading: primaryLoading,
-                    icon: primaryIcon,
-                  ),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final secondaryBtn = AppButton.secondary(
+                  label: secondaryLabel!,
+                  onPressed: onSecondaryPressed,
+                  icon: secondaryIcon,
+                );
+                final primaryBtn = AppButton(
+                  label: primaryLabel,
+                  onPressed: onPrimaryPressed,
+                  loading: primaryLoading,
+                  icon: primaryIcon,
+                );
+                if (constraints.maxWidth < 340 && textScale >= 1.3) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      primaryBtn,
+                      const SizedBox(height: AppSpacing.sm),
+                      secondaryBtn,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(flex: 2, child: secondaryBtn),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(flex: 3, child: primaryBtn),
+                  ],
+                );
+              },
             )
           else
             AppButton(

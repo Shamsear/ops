@@ -47,16 +47,21 @@ class FilterPill extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      label,
-                      style: AppText.label.copyWith(
-                        color: isSelected ? t.onInkPrimary : t.textSecondary,
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.label.copyWith(
+                          color: isSelected ? t.onInkPrimary : t.textSecondary,
+                        ),
                       ),
                     ),
                     if (count != null) ...[
                       const SizedBox(width: 6),
                       Text(
                         '$count',
+                        maxLines: 1,
                         style: AppText.mono.copyWith(
                           fontSize: 11.5,
                           color: isSelected ? t.onInkPrimary.withOpacity(0.8) : t.textMuted,

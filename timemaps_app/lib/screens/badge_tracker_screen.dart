@@ -235,6 +235,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           tooltip: 'Clear search',
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             setState(() => _searchQuery = '');
                           },
@@ -409,27 +410,44 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
           ),
           const SizedBox(height: 6),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'HR review',
-                style: AppText.caption.copyWith(
-                  fontSize: 11.5,
-                  color: stage >= 1 ? t.textPrimary : t.textMuted,
+              Expanded(
+                child: Text(
+                  'HR review',
+                  textAlign: TextAlign.start,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    fontSize: 11.5,
+                    color: stage >= 1 ? t.textPrimary : t.textMuted,
+                  ),
                 ),
               ),
-              Text(
-                'Security',
-                style: AppText.caption.copyWith(
-                  fontSize: 11.5,
-                  color: stage >= 2 ? t.textPrimary : t.textMuted,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Security',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    fontSize: 11.5,
+                    color: stage >= 2 ? t.textPrimary : t.textMuted,
+                  ),
                 ),
               ),
-              Text(
-                'Gate pass',
-                style: AppText.caption.copyWith(
-                  fontSize: 11.5,
-                  color: stage >= 3 ? t.textPrimary : t.textMuted,
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Gate pass',
+                  textAlign: TextAlign.end,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(
+                    fontSize: 11.5,
+                    color: stage >= 3 ? t.textPrimary : t.textMuted,
+                  ),
                 ),
               ),
             ],
@@ -453,7 +471,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
           AppButton.secondary(
             label: 'Update stage',
             icon: Icons.edit_rounded,
-            height: 40,
+            height: 44,
             onPressed: () => _openUpdateSheet(badge),
           ),
         ],
@@ -503,14 +521,22 @@ class _BadgeUpdateSheetState extends State<_BadgeUpdateSheet> {
     });
     final cleanBadgeNo = _badgeNoController.text.trim();
     final cleanNotes = _notesController.text.trim();
-    final ok = await ApiService.updateBadgeStatus(
-      widget.badge.id,
-      _selectedStatus,
-      badgeNumber: cleanBadgeNo.isEmpty ? null : cleanBadgeNo,
-      notes: cleanNotes.isEmpty ? null : cleanNotes,
-      clearBadgeNumber: cleanBadgeNo.isEmpty,
-      clearNotes: cleanNotes.isEmpty,
-    );
+    bool ok = false;
+    String? errMsg;
+    try {
+      ok = await ApiService.updateBadgeStatus(
+        widget.badge.id,
+        _selectedStatus,
+        badgeNumber: cleanBadgeNo.isEmpty ? null : cleanBadgeNo,
+        notes: cleanNotes.isEmpty ? null : cleanNotes,
+        clearBadgeNumber: cleanBadgeNo.isEmpty,
+        clearNotes: cleanNotes.isEmpty,
+      );
+    } on ApiException catch (e) {
+      errMsg = e.message;
+    } catch (_) {
+      errMsg = 'Could not update pass status. Check connection and try again.';
+    }
     if (!mounted) return;
     if (ok) {
       final statusLabel = StatusBadge.formatStatusLabel(_selectedStatus);
@@ -527,7 +553,7 @@ class _BadgeUpdateSheetState extends State<_BadgeUpdateSheet> {
     } else {
       setState(() {
         _isSaving = false;
-        _errorText = 'Could not update pass status. Check connection and try again.';
+        _errorText = errMsg ?? 'Could not update pass status. Check connection and try again.';
       });
     }
   }

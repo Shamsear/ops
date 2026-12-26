@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/models.dart';
 import 'demo_data.dart';
@@ -91,7 +92,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Supabase login error: $e');
+      if (kDebugMode) debugPrint('Supabase login error: $e');
       throw ApiException(
         'Cannot reach operations server (${Uri.parse(supabaseUrl).host}). Check your connection or backend status.',
       );
@@ -116,7 +117,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get projects error: $e');
+      if (kDebugMode) debugPrint('Get projects error: $e');
       throw const ApiException('Cannot reach operations server to load campaigns.');
     }
   }
@@ -149,7 +150,7 @@ class ApiService {
       }
       return null;
     } catch (e) {
-      print('Create project error: $e');
+      if (kDebugMode) debugPrint('Create project error: $e');
       return null;
     }
   }
@@ -170,7 +171,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get stores error: $e');
+      if (kDebugMode) debugPrint('Get stores error: $e');
       throw const ApiException('Cannot reach operations server to load stores.');
     }
   }
@@ -229,7 +230,7 @@ class ApiService {
       }
       return null;
     } catch (e) {
-      print('Create store error: $e');
+      if (kDebugMode) debugPrint('Create store error: $e');
       return null;
     }
   }
@@ -290,7 +291,7 @@ class ApiService {
       }
       return null;
     } catch (e) {
-      print('Update store error: $e');
+      if (kDebugMode) debugPrint('Update store error: $e');
       return null;
     }
   }
@@ -310,7 +311,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get promoters error: $e');
+      if (kDebugMode) debugPrint('Get promoters error: $e');
       throw const ApiException('Cannot reach operations server to load promoters.');
     }
   }
@@ -343,7 +344,7 @@ class ApiService {
       }
       return null;
     } catch (e) {
-      print('Create promoter error: $e');
+      if (kDebugMode) debugPrint('Create promoter error: $e');
       return null;
     }
   }
@@ -363,7 +364,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get supervisors error: $e');
+      if (kDebugMode) debugPrint('Get supervisors error: $e');
       throw const ApiException('Cannot reach operations server to load supervisors.');
     }
   }
@@ -521,7 +522,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Supabase live dashboard error: $e');
+      if (kDebugMode) debugPrint('Supabase live dashboard error: $e');
       throw const ApiException('Cannot reach operations server. Check connection and retry.');
     }
   }
@@ -560,7 +561,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
-      print('Create schedule error: $e');
+      if (kDebugMode) debugPrint('Create schedule error: $e');
       return false;
     }
   }
@@ -651,7 +652,7 @@ class ApiService {
       }
       return -1;
     } catch (e) {
-      print('Batch schedule error: $e');
+      if (kDebugMode) debugPrint('Batch schedule error: $e');
       return -1;
     }
   }
@@ -703,7 +704,7 @@ class ApiService {
       ).timeout(_timeout);
       return insertRes.statusCode == 201;
     } catch (e) {
-      print('Duplicate schedule error: $e');
+      if (kDebugMode) debugPrint('Duplicate schedule error: $e');
       return false;
     }
   }
@@ -764,7 +765,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get badges error: $e');
+      if (kDebugMode) debugPrint('Get badges error: $e');
       throw const ApiException('Cannot reach operations server to load badge passes.');
     }
   }
@@ -831,7 +832,7 @@ class ApiService {
       }
       return null;
     } catch (e) {
-      print('Create badge error: $e');
+      if (kDebugMode) debugPrint('Create badge error: $e');
       return null;
     }
   }
@@ -877,7 +878,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
-      print('Update badge status error: $e');
+      if (kDebugMode) debugPrint('Update badge status error: $e');
       return false;
     }
   }
@@ -918,7 +919,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get drops error: $e');
+      if (kDebugMode) debugPrint('Get drops error: $e');
       throw const ApiException('Cannot reach operations server to load drops.');
     }
   }
@@ -957,7 +958,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
-      print('Create drop error: $e');
+      if (kDebugMode) debugPrint('Create drop error: $e');
       return false;
     }
   }
@@ -975,7 +976,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
-      print('Update drop status error: $e');
+      if (kDebugMode) debugPrint('Update drop status error: $e');
       return false;
     }
   }
@@ -1016,7 +1017,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get collections error: $e');
+      if (kDebugMode) debugPrint('Get collections error: $e');
       throw const ApiException('Cannot reach operations server to load collections.');
     }
   }
@@ -1055,7 +1056,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
-      print('Create collection error: $e');
+      if (kDebugMode) debugPrint('Create collection error: $e');
       return false;
     }
   }
@@ -1073,7 +1074,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 200;
     } catch (e) {
-      print('Update collection error: $e');
+      if (kDebugMode) debugPrint('Update collection error: $e');
       return false;
     }
   }
@@ -1126,7 +1127,7 @@ class ApiService {
       ).timeout(_timeout);
       return res.statusCode == 201;
     } catch (e) {
-      print('Submit evaluation error: $e');
+      if (kDebugMode) debugPrint('Submit evaluation error: $e');
       return false;
     }
   }
@@ -1161,7 +1162,7 @@ class ApiService {
       }
       return [];
     } catch (e) {
-      print('Get evaluations error: $e');
+      if (kDebugMode) debugPrint('Get evaluations error: $e');
       return [];
     }
   }
@@ -1183,7 +1184,7 @@ class ApiService {
       }
       return [];
     } catch (e) {
-      print('Get photos gallery error: $e');
+      if (kDebugMode) debugPrint('Get photos gallery error: $e');
       return [];
     }
   }
@@ -1247,7 +1248,7 @@ class ApiService {
     } on ApiException {
       rethrow;
     } catch (e) {
-      print('Get matrix error: $e');
+      if (kDebugMode) debugPrint('Get matrix error: $e');
       throw const ApiException('Cannot reach operations server to load schedule matrix.');
     }
   }

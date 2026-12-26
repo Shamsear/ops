@@ -35,6 +35,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   bool _isLoading = true;
   bool _isExporting = false;
   String? _loadError;
+  String? _matrixError;
   List<LiveStoreHub> _schedules = [];
 
   List<StoreModel> _matrixStores = [];
@@ -143,7 +144,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   Future<void> _reloadMatrixOnly() async {
     setState(() {
       _isLoading = true;
-      _loadError = null;
+      _matrixError = null;
     });
     try {
       await _loadMatrixData();
@@ -152,14 +153,14 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadError = e.message;
+          _matrixError = e.message;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _loadError = 'Unable to filter matrix data. Please retry.';
+          _matrixError = 'Unable to filter matrix data. Please retry.';
         });
       }
     }
@@ -241,6 +242,16 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           );
         },
       );
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _isExporting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: context.tokens.danger,
+            content: Text(e.message),
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _isExporting = false);
@@ -307,7 +318,11 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         else if (_tabController.index == 0)
           ..._buildTimelineSlivers(t)
         else if (_tabController.index == 1)
-          SliverToBoxAdapter(child: _buildMatrixView(t))
+          SliverToBoxAdapter(
+            child: _matrixError != null
+                ? EmptyState.error(message: _matrixError!, onRetry: _reloadMatrixOnly)
+                : _buildMatrixView(t),
+          )
         else
           SliverToBoxAdapter(child: _buildExcelExportView(t)),
       ],
@@ -411,21 +426,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                         for (final p in proj.promoters)
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    p.promoterName,
-                                    style: AppText.bodySmall.copyWith(
-                                      color: t.textPrimary,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                    softWrap: true,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Container(
+                            child: LayoutBuilder(
+                              builder: (context, constraints) {
+                                final timePill = Container(
                                   padding: const EdgeInsetsDirectional.symmetric(
                                     horizontal: 8,
                                     vertical: 3,
@@ -441,8 +444,35 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                                       color: t.textSecondary,
                                     ),
                                   ),
-                                ),
-                              ],
+                                );
+                                final nameText = Text(
+                                  p.promoterName,
+                                  style: AppText.bodySmall.copyWith(
+                                    color: t.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  softWrap: true,
+                                );
+                                if (constraints.maxWidth < 260 ||
+                                    MediaQuery.textScalerOf(context).scale(1.0) >= 1.3) {
+                                  return Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      nameText,
+                                      const SizedBox(height: 4),
+                                      timePill,
+                                    ],
+                                  );
+                                }
+                                return Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(child: nameText),
+                                    const SizedBox(width: 10),
+                                    timePill,
+                                  ],
+                                );
+                              },
                             ),
                           ),
                       ],
@@ -458,10 +488,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   }
 
   Widget _buildMatrixView(AppTokens t) {
-    const double storeColWidth = 172.0;
-    const double dateColWidth = 66.0;
-    const double headerHeight = 54.0;
-    const double rowHeight = 56.0;
+    final screenW = MediaQuery.sizeOf(context).width;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final double storeColWidth = screenW < 360 ? 128.0 : 164.0;
+    final double dateColWidth = textScale > 1.2 ? 84.0 : 66.0;
+    final double headerHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 60.0 : 0.0);
+    final double rowHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 52.0 : 0.0);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -660,8 +692,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         child: shiftCount == 0
             ? Text('—', style: AppText.caption.copyWith(color: t.textMuted.withOpacity(0.5)))
             : Container(
-                width: 34,
-                height: 30,
+                constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
                 decoration: BoxDecoration(
                   color: t.accentSoft,
                   borderRadius: BorderRadius.circular(10),

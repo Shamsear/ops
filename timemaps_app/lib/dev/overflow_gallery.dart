@@ -18,7 +18,7 @@ class OverflowGalleryScreen extends StatelessWidget {
 
     return AppScreenScaffold(
       title: 'UI Component Gallery',
-      subtitle: 'Responsive Swiss Warm-Stone Stress Tests',
+      subtitle: 'Responsive Layout & Contrast Stress Tests',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -99,14 +99,20 @@ class StatusBadge extends StatelessWidget {
     } else if (s.contains('rejected') ||
         s.contains('alert') ||
         s.contains('absent') ||
-        s.contains('off duty')) {
+        s.contains('off duty') ||
+        s.contains('missing doc') ||
+        s.contains('docs missing')) {
       return StatusBadge(
         label: conciseLabel,
         variant: StatusVariant.danger,
         showDot: true,
         maxWidth: maxWidth,
       );
-    } else if (s.contains('ready') || s.contains('shift') || s.contains('scheduled')) {
+    } else if (s.contains('ready') ||
+        s.contains('shift') ||
+        s.contains('scheduled') ||
+        s.contains('submitted') ||
+        s.contains('review')) {
       return StatusBadge(
         label: conciseLabel,
         variant: StatusVariant.info,
@@ -194,6 +200,7 @@ class StatusBadge extends StatelessWidget {
               ),
               softWrap: true,
               maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],

@@ -98,6 +98,12 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
         _selectedPromoter ??= _promoters.isNotEmpty ? _promoters.first : null;
         _isLoading = false;
       });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = e.message;
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {

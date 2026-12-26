@@ -147,8 +147,9 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
   double _calculateTotalHours() {
     final startMin = _startTime.hour * 60 + _startTime.minute;
     final endMin = _endTime.hour * 60 + _endTime.minute;
+    if (startMin == endMin) return 0.0;
     double diff = (endMin - startMin) / 60.0;
-    if (diff <= 0) diff += 24.0;
+    if (diff < 0) diff += 24.0;
     return double.parse(diff.toStringAsFixed(1));
   }
 
@@ -204,6 +205,16 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
       return;
     }
 
+    if (_calculateTotalHours() <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: context.tokens.danger,
+          content: const Text('Start and end times cannot be the same.'),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
     final startStr =
         '${_startTime.hour.toString().padLeft(2, '0')}:${_startTime.minute.toString().padLeft(2, '0')}:00';
@@ -233,7 +244,11 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
         body: 'Added $createdCount shift${createdCount == 1 ? '' : 's'} at ${_selectedStore!.storeName}.',
       ));
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Scheduled $createdCount shifts at ${_selectedStore!.storeName}.')),
+        SnackBar(
+          content: Text(
+            'Scheduled $createdCount shift${createdCount == 1 ? '' : 's'} at ${_selectedStore!.storeName}.',
+          ),
+        ),
       );
       Navigator.pop(context, true);
     } else if (createdCount == 0) {
@@ -262,10 +277,11 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
       bottomClearance: false,
       leading: const BackButton(),
       title: 'Batch shift scheduler',
-      subtitle: '${_selectedDates.length} dates · ${totalHours}h total',
+      subtitle:
+          '${_selectedDates.length} date${_selectedDates.length == 1 ? '' : 's'} · ${totalHours}h total',
       floatingBottom: StickyActionBar(
         summaryText: _selectedStore != null
-            ? '${_selectedStore!.storeName} · ${_selectedDates.length} shifts (${totalHours}h)'
+            ? '${_selectedStore!.storeName} · ${_selectedDates.length} shift${_selectedDates.length == 1 ? '' : 's'} (${totalHours}h)'
             : null,
         primaryLabel: _isSaving ? 'Scheduling...' : 'Save shifts (${_selectedDates.length})',
         primaryIcon: Icons.event_available_outlined,
@@ -322,7 +338,7 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                             const SizedBox(height: 6),
                             Text(
                               '${_selectedStore!.retailer} · ${_selectedStore!.emirate}'
-                              '${_selectedStore!.smnContact != null ? " · SMN ${_selectedStore!.smnContact}" : ""}',
+                              '${(_selectedStore!.smnContact?.trim().isNotEmpty ?? false) ? " · SMN ${_selectedStore!.smnContact!.trim()}" : ""}',
                               style: AppText.caption.copyWith(color: t.textMuted),
                             ),
                           ],
@@ -340,7 +356,7 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                                     value: p,
                                     label: p.name,
                                     subtitle:
-                                        '${p.phone}${p.nationality != null ? " · ${p.nationality}" : ""}',
+                                        '${p.phone}${(p.nationality?.trim().isNotEmpty ?? false) ? " · ${p.nationality!.trim()}" : ""}',
                                   )),
                             ],
                             onChanged: (p) => setState(() => _selectedPromoter = p),
@@ -412,7 +428,7 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                           ),
                           Wrap(
                             spacing: 6,
-                            runSpacing: 0,
+                            runSpacing: 4,
                             children: _shiftPresets
                                 .map((preset) => FilterPill(
                                       label: preset,
@@ -422,55 +438,62 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                                 .toList(),
                           ),
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _timeButton(
-                                  context,
-                                  label: 'Start',
-                                  value: _startTime.format(context),
-                                  onTap: () async {
-                                    final picked = await showTimePicker(
-                                      context: context,
-                                      initialTime: _startTime,
-                                    );
-                                    if (picked != null) {
-                                      setState(() {
-                                        _startTime = picked;
-                                        _selectedShiftPreset = 'Custom';
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: _timeButton(
-                                  context,
-                                  label: 'End',
-                                  value: _endTime.format(context),
-                                  onTap: () async {
-                                    final picked = await showTimePicker(
-                                      context: context,
-                                      initialTime: _endTime,
-                                    );
-                                    if (picked != null) {
-                                      setState(() {
-                                        _endTime = picked;
-                                        _selectedShiftPreset = 'Custom';
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                            ],
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final startBtn = _timeButton(
+                                context,
+                                label: 'Start',
+                                value: _startTime.format(context),
+                                onTap: () async {
+                                  final picked = await showTimePicker(
+                                    context: context,
+                                    initialTime: _startTime,
+                                  );
+                                  if (!mounted || picked == null) return;
+                                  setState(() {
+                                    _startTime = picked;
+                                    _selectedShiftPreset = 'Custom';
+                                  });
+                                },
+                              );
+                              final endBtn = _timeButton(
+                                context,
+                                label: 'End',
+                                value: _endTime.format(context),
+                                onTap: () async {
+                                  final picked = await showTimePicker(
+                                    context: context,
+                                    initialTime: _endTime,
+                                  );
+                                  if (!mounted || picked == null) return;
+                                  setState(() {
+                                    _endTime = picked;
+                                    _selectedShiftPreset = 'Custom';
+                                  });
+                                },
+                              );
+                              if (constraints.maxWidth < 320 ||
+                                  MediaQuery.textScalerOf(context).scale(1.0) >= 1.3) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [startBtn, const SizedBox(height: 10), endBtn],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: startBtn),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: endBtn),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 14),
                           Text('Break presets', style: AppText.label.copyWith(color: t.textSecondary)),
                           const SizedBox(height: 4),
                           Wrap(
                             spacing: 6,
-                            runSpacing: 0,
+                            runSpacing: 4,
                             children: _breakPresets
                                 .map((b) => FilterPill(
                                       label: b,
@@ -485,6 +508,7 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                             label: 'Break window',
                             hint: 'e.g. 17:00 – 17:45',
                             isMono: true,
+                            onChanged: (_) => setState(() {}),
                           ),
                         ],
                       ),

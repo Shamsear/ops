@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'app_button.dart';
@@ -30,6 +30,9 @@ class BatchCalendarGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final cellHeight = textScale > 1.2 ? 48.0 : 44.0;
     final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
     final firstDayOfMonth = DateTime(currentMonth.year, currentMonth.month, 1);
     final daysInMonth = DateTime(currentMonth.year, currentMonth.month + 1, 0).day;
@@ -46,19 +49,31 @@ class BatchCalendarGrid extends StatelessWidget {
             borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               IconButton(
-                icon: Icon(Icons.chevron_left_rounded, size: 22, color: t.textPrimary),
+                icon: Icon(
+                  isRtl ? Icons.chevron_right_rounded : Icons.chevron_left_rounded,
+                  size: 22,
+                  color: t.textPrimary,
+                ),
                 tooltip: 'Previous month',
                 onPressed: onPreviousMonth,
               ),
-              Text(
-                DateFormat('MMMM yyyy').format(currentMonth),
-                style: AppText.title.copyWith(color: t.textPrimary),
+              Expanded(
+                child: Text(
+                  DateFormat('MMMM yyyy').format(currentMonth),
+                  style: AppText.title.copyWith(color: t.textPrimary),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
               IconButton(
-                icon: Icon(Icons.chevron_right_rounded, size: 22, color: t.textPrimary),
+                icon: Icon(
+                  isRtl ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+                  size: 22,
+                  color: t.textPrimary,
+                ),
                 tooltip: 'Next month',
                 onPressed: onNextMonth,
               ),
@@ -72,12 +87,17 @@ class BatchCalendarGrid extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    Text(
-                      weekdays[i],
-                      style: AppText.caption.copyWith(
-                        fontSize: 11.5,
-                        color: i >= 3 ? t.accent : t.textMuted,
-                        fontWeight: i >= 3 ? FontWeight.w600 : FontWeight.w500,
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        weekdays[i],
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.caption.copyWith(
+                          fontSize: 11.5,
+                          color: i >= 3 ? t.accent : t.textMuted,
+                          fontWeight: i >= 3 ? FontWeight.w600 : FontWeight.w500,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 3),
@@ -98,11 +118,11 @@ class BatchCalendarGrid extends StatelessWidget {
         GridView.builder(
           physics: const NeverScrollableScrollPhysics(),
           shrinkWrap: true,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            crossAxisSpacing: 5,
-            mainAxisSpacing: 5,
-            childAspectRatio: 1.0,
+            crossAxisSpacing: 4,
+            mainAxisSpacing: 4,
+            mainAxisExtent: cellHeight,
           ),
           itemCount: totalCells,
           itemBuilder: (context, index) {

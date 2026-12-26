@@ -37,7 +37,7 @@ class AppScreenScaffold extends StatelessWidget {
     final width = MediaQuery.sizeOf(context).width;
     final horizontalGutter = width >= 600 ? AppSpacing.screenHExpanded : AppSpacing.screenH;
     final bottomPadding = (bottomClearance ? AppSpacing.navClearance : AppSpacing.xl) +
-        MediaQuery.of(context).viewPadding.bottom;
+        MediaQuery.viewPaddingOf(context).bottom;
 
     final Widget scrollContent = CustomScrollView(
       physics: const AlwaysScrollableScrollPhysics(parent: BouncingScrollPhysics()),
@@ -103,7 +103,7 @@ class AppScreenScaffold extends StatelessWidget {
               title,
               style: AppText.titleLarge.copyWith(color: t.textPrimary),
               maxLines: 1,
-              overflow: TextOverflow.fade,
+              overflow: TextOverflow.ellipsis,
               softWrap: false,
             ),
             if (subtitle != null)
@@ -113,6 +113,7 @@ class AppScreenScaffold extends StatelessWidget {
                   subtitle!,
                   style: AppText.caption.copyWith(color: t.textMuted),
                   maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
           ],

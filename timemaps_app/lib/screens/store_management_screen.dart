@@ -328,17 +328,26 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: _metaPair('Field lead', store.merchandiserLead ?? 'Unassigned', t),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _metaPair('SMN contact', store.smnContact ?? 'Unassigned', t),
-                    ),
-                  ],
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final a = _metaPair('Field lead', store.merchandiserLead ?? 'Unassigned', t);
+                    final b = _metaPair('SMN contact', store.smnContact ?? 'Unassigned', t);
+                    if (constraints.maxWidth < 300 ||
+                        MediaQuery.textScalerOf(context).scale(1.0) >= 1.35) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [a, const SizedBox(height: 8), b],
+                      );
+                    }
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: a),
+                        const SizedBox(width: 12),
+                        Expanded(child: b),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -359,7 +368,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                   child: AppButton.secondary(
                     label: 'Call',
                     icon: Icons.phone_rounded,
-                    height: 40,
+                    height: 44,
                     onPressed: () async {
                       final cleanPhone = store.contactPhone!.replaceAll(RegExp(r'[^0-9+]'), '');
                       if (cleanPhone.isEmpty) {
@@ -393,7 +402,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                 child: AppButton.secondary(
                   label: 'Edit store',
                   icon: Icons.edit_rounded,
-                  height: 40,
+                  height: 44,
                   onPressed: () => _openCreateOrEditStore(store),
                 ),
               ),

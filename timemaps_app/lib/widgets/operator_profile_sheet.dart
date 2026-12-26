@@ -110,30 +110,36 @@ void showOperatorProfileSheet(BuildContext context) {
               ValueListenableBuilder<ThemeMode>(
                 valueListenable: appThemeMode,
                 builder: (context, mode, _) {
-                  return SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('System'),
-                        icon: Icon(Icons.brightness_auto_rounded, size: 16),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Light'),
-                        icon: Icon(Icons.light_mode_rounded, size: 16),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Dark'),
-                        icon: Icon(Icons.dark_mode_rounded, size: 16),
-                      ),
-                    ],
-                    selected: {mode},
-                    showSelectedIcon: false,
-                    onSelectionChanged: (selection) {
-                      if (selection.isNotEmpty) {
-                        appThemeMode.value = selection.first;
-                      }
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final showIcons = constraints.maxWidth >= 320 &&
+                          MediaQuery.textScalerOf(context).scale(1.0) <= 1.25;
+                      return SegmentedButton<ThemeMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            label: const Text('System', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            icon: showIcons ? const Icon(Icons.brightness_auto_rounded, size: 16) : null,
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            label: const Text('Light', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            icon: showIcons ? const Icon(Icons.light_mode_rounded, size: 16) : null,
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            label: const Text('Dark', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            icon: showIcons ? const Icon(Icons.dark_mode_rounded, size: 16) : null,
+                          ),
+                        ],
+                        selected: {mode},
+                        showSelectedIcon: false,
+                        onSelectionChanged: (selection) {
+                          if (selection.isNotEmpty) {
+                            appThemeMode.value = selection.first;
+                          }
+                        },
+                      );
                     },
                   );
                 },
@@ -147,6 +153,7 @@ void showOperatorProfileSheet(BuildContext context) {
                 onPressed: () {
                   Navigator.pop(ctx);
                   ApiService.exitPreviewMode();
+                  if (!context.mounted) return;
                   Navigator.of(context).pushAndRemoveUntil(
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                     (_) => false,
@@ -159,6 +166,7 @@ void showOperatorProfileSheet(BuildContext context) {
                 icon: Icons.logout_rounded,
                 onPressed: () {
                   Navigator.pop(ctx);
+                  if (!context.mounted) return;
                   confirmAndSignOut(context);
                 },
               ),
@@ -205,6 +213,7 @@ class _NotificationsPreferenceRow extends StatefulWidget {
 class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow> {
   bool _loading = true;
   bool? _enabled;
+  String? _statusMessage;
 
   @override
   void initState() {
@@ -222,24 +231,24 @@ class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow
   }
 
   Future<void> _enable() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _statusMessage = null;
+    });
     final granted = await NotificationService.requestPermission();
     final updated = await NotificationService.areNotificationsEnabled();
     if (!mounted) return;
     setState(() {
       _enabled = updated ?? granted;
       _loading = false;
+      _statusMessage = granted
+          ? 'Alerts enabled for shift, logistics, audit, and badge updates.'
+          : 'Notifications are blocked. Enable them in device settings.';
     });
     if (granted) {
       await NotificationService.show(
         title: 'Notifications enabled',
         body: 'You will receive alerts for shift, logistics, audit, and badge updates.',
-      );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Notifications are blocked. Enable them in device settings.'),
-        ),
       );
     }
   }
@@ -260,7 +269,10 @@ class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow
       children: [
         Text('Notifications', style: AppText.label.copyWith(color: t.textSecondary)),
         const SizedBox(height: 8),
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Icon(
               _enabled == true
@@ -269,26 +281,28 @@ class _NotificationsPreferenceRowState extends State<_NotificationsPreferenceRow
               size: 19,
               color: t.textSecondary,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                'On-device alerts',
-                style: AppText.bodySmall.copyWith(color: t.textPrimary),
-                softWrap: true,
-              ),
+            Text(
+              'On-device alerts',
+              style: AppText.bodySmall.copyWith(color: t.textPrimary),
             ),
             StatusBadge(label: statusLabel, variant: variant, showDot: _enabled == true),
-            if (!_loading && _enabled == false) ...[
-              const SizedBox(width: 8),
+            if (!_loading && _enabled == false)
               AppButton.text(
                 label: 'Enable',
                 autoWidth: true,
-                height: 36,
                 onPressed: _enable,
               ),
-            ],
           ],
         ),
+        if (_statusMessage != null) ...[
+          const SizedBox(height: 6),
+          Text(
+            _statusMessage!,
+            style: AppText.caption.copyWith(
+              color: _enabled == true ? t.success : t.warning,
+            ),
+          ),
+        ],
       ],
     );
   }

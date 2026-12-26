@@ -90,14 +90,16 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
         _stores = results[1] as List<StoreModel>;
         _supervisors = results[2] as List<UserModel>;
 
-        if (widget.preselectedProjectId != null) {
+        final prevProjectId = _selectedProject?.id ?? widget.preselectedProjectId;
+        if (prevProjectId != null) {
           _selectedProject =
-              _projects.where((p) => p.id == widget.preselectedProjectId).firstOrNull;
+              _projects.where((p) => p.id == prevProjectId).firstOrNull;
         }
         _selectedProject ??= _projects.isNotEmpty ? _projects.first : null;
 
-        if (widget.preselectedStoreId != null) {
-          _selectedStore = _stores.where((s) => s.id == widget.preselectedStoreId).firstOrNull;
+        final prevStoreId = _selectedStore?.id ?? widget.preselectedStoreId;
+        if (prevStoreId != null) {
+          _selectedStore = _stores.where((s) => s.id == prevStoreId).firstOrNull;
         }
         _selectedStore ??= _stores.isNotEmpty ? _stores.first : null;
 
@@ -192,7 +194,13 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final itemsLower = _itemsController.text.toLowerCase();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final selectedItems = _itemsController.text
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet();
 
     return AppScreenScaffold(
       bottomClearance: false,
@@ -273,7 +281,7 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                             const SizedBox(height: 6),
                             Text(
                               '${_selectedStore!.retailer} · ${_selectedStore!.emirate}'
-                              '${_selectedStore!.smnContact != null ? " · SMN ${_selectedStore!.smnContact}" : ""}',
+                              '${(_selectedStore!.smnContact?.trim().isNotEmpty ?? false) ? " · SMN ${_selectedStore!.smnContact!.trim()}" : ""}',
                               style: AppText.caption.copyWith(color: t.textMuted),
                             ),
                           ],
@@ -306,6 +314,7 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                           AppDateField(
                             label: 'Collection date',
                             value: _collectionDate,
+                            firstDate: today,
                             onChanged: (picked) => setState(() => _collectionDate = picked),
                           ),
                           const SizedBox(height: 14),
@@ -313,7 +322,7 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                           const SizedBox(height: 4),
                           Wrap(
                             spacing: 6,
-                            runSpacing: 0,
+                            runSpacing: 4,
                             children: _depots
                                 .map((d) => FilterPill(
                                       label: d,
@@ -333,9 +342,9 @@ class _CreateCollectionPageState extends State<CreateCollectionPage> {
                           const SectionHeader(title: 'Items to collect', bottomGap: 8),
                           Wrap(
                             spacing: 6,
-                            runSpacing: 0,
+                            runSpacing: 4,
                             children: _quickItems.map((item) {
-                              final selected = itemsLower.contains(item.toLowerCase());
+                              final selected = selectedItems.contains(item.toLowerCase());
                               return FilterPill(
                                 label: item,
                                 isSelected: selected,

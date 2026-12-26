@@ -25,8 +25,9 @@ void main() {
     print('✅ Verified Badges count: ${badges.length}');
     print('   First badge: ${badges.first.promoterName} - ${badges.first.status} at ${badges.first.storeName}');
 
-    // 5. Live Dashboard Test
-    final dash = await ApiService.getLiveDashboard(date: '2026-11-01');
+    // 5. Live Dashboard Test (current date)
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    final dash = await ApiService.getLiveDashboard(date: today);
     expect(dash['kpis'], isNotNull);
     final kpis = dash['kpis'] as Map<String, dynamic>;
     print('✅ Verified Live Dashboard KPIs: $kpis');

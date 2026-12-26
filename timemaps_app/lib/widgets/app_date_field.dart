@@ -58,7 +58,7 @@ class AppDateField extends StatelessWidget {
                 firstDate: fDate,
                 lastDate: lDate,
               );
-              if (picked != null) onChanged(picked);
+              if (picked != null && context.mounted) onChanged(picked);
             },
             borderRadius: BorderRadius.circular(AppRadius.sm),
             child: Container(

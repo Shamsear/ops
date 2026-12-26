@@ -122,6 +122,7 @@ class SearchableSelectField<T> extends StatelessWidget {
                       ),
                       softWrap: true,
                       maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                   const SizedBox(width: 4),
@@ -275,7 +276,9 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                 children: [
                   Expanded(
                     child: Text(
-                      'Select ${widget.label.replaceAll('*', '').trim()}',
+                      widget.label.replaceAll('*', '').trim().isEmpty
+                          ? 'Select option'
+                          : 'Select ${widget.label.replaceAll('*', '').trim()}',
                       style: AppText.titleLarge.copyWith(color: t.textPrimary),
                     ),
                   ),
@@ -323,7 +326,7 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                     widget.onSelected(exactMatch.value);
                   } else if (widget.allowCustomValue) {
                     _handleCustomSelect(clean);
-                  } else if (filtered.isNotEmpty) {
+                  } else if (filtered.length == 1) {
                     widget.onSelected(filtered.first.value);
                   }
                 },
@@ -367,10 +370,12 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
               ),
             Flexible(
               child: (filtered.isEmpty && !showCustomOption)
-                  ? const EmptyState(
-                      icon: Icons.search_off_rounded,
-                      title: 'No results found',
-                      description: 'Try a different search term.',
+                  ? const SingleChildScrollView(
+                      child: EmptyState(
+                        icon: Icons.search_off_rounded,
+                        title: 'No results found',
+                        description: 'Try a different search term.',
+                      ),
                     )
                   : ListView.separated(
                       padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 16),
@@ -412,7 +417,7 @@ class _SearchableOptionsSheetState<T> extends State<_SearchableOptionsSheet<T>> 
                                             opt.subtitle!,
                                             style: AppText.caption.copyWith(
                                               color: isSelected
-                                                  ? t.accent.withOpacity(0.85)
+                                                  ? t.accent
                                                   : t.textMuted,
                                             ),
                                             softWrap: true,

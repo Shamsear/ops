@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -81,6 +83,10 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
     setState(() => _isSaving = false);
 
     if (project != null) {
+      unawaited(NotificationService.show(
+        title: 'Campaign created',
+        body: '${project.name} · ${project.clientName}',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Campaign "${project.name}" created.')),
       );
@@ -133,7 +139,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
                   .map((c) => SearchableOption<String>(value: c, label: c))
                   .toList(),
               onChanged: (val) {
-                if (val != null) {
+                if (val != null && (val != _selectedClient || _clientError != null)) {
                   setState(() {
                     _selectedClient = val;
                     _clientError = null;
@@ -174,8 +180,10 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
                   }),
                 );
 
-                if (constraints.maxWidth < 360) {
+                if (constraints.maxWidth < 360 ||
+                    MediaQuery.textScalerOf(context).scale(1.0) >= 1.3) {
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [startField, const SizedBox(height: 12), endField],
                   );
                 }

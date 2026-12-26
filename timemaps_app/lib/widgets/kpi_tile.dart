@@ -83,11 +83,15 @@ class KpiTile extends StatelessWidget {
             ),
             if (delta != null) ...[
               const SizedBox(width: 6),
-              Text(
-                delta!,
-                style: AppText.mono.copyWith(
-                  fontSize: 11.5,
-                  color: (isPositive ?? true) ? t.success : t.danger,
+              Flexible(
+                child: Text(
+                  delta!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.mono.copyWith(
+                    fontSize: 11.5,
+                    color: (isPositive ?? true) ? t.success : t.danger,
+                  ),
                 ),
               ),
             ],
@@ -118,14 +122,20 @@ class KpiTile extends StatelessWidget {
                 ),
                 child: Icon(icon, size: 16, color: isSelected ? t.accent : fgIcon),
               ),
-              if (delta != null)
-                Text(
-                  delta!,
-                  style: AppText.mono.copyWith(
-                    fontSize: 11.5,
-                    color: (isPositive ?? true) ? t.success : t.danger,
+              if (delta != null) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    delta!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.mono.copyWith(
+                      fontSize: 11.5,
+                      color: (isPositive ?? true) ? t.success : t.danger,
+                    ),
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),

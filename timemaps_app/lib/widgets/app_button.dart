@@ -110,6 +110,7 @@ class AppButton extends StatelessWidget {
       style: textStyle,
       softWrap: true,
       maxLines: 2,
+      overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
     );
 
@@ -136,31 +137,28 @@ class AppButton extends StatelessWidget {
         ? null
         : (width ?? (variant == AppButtonVariant.text ? null : double.infinity));
 
-    final visual = Container(
-      width: effectiveWidth,
-      constraints: BoxConstraints(minHeight: height),
-      decoration: BoxDecoration(
-        color: bg,
+    final visual = Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(AppRadius.sm),
+      child: InkWell(
+        onTap: loading ? null : onPressed,
         borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Container(
+          width: effectiveWidth,
+          constraints: BoxConstraints(minHeight: height),
+          padding: effectivePadding,
+          alignment: autoWidth ? null : Alignment.center,
+          child: content,
+        ),
       ),
-      padding: effectivePadding,
-      alignment: autoWidth ? null : Alignment.center,
-      child: content,
     );
 
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: AppSpacing.minTouch, minWidth: AppSpacing.minTouch),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: loading ? null : onPressed,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Center(
-            widthFactor: effectiveWidth == null ? 1.0 : null,
-            heightFactor: 1.0,
-            child: visual,
-          ),
-        ),
+      child: Center(
+        widthFactor: effectiveWidth == null ? 1.0 : null,
+        heightFactor: 1.0,
+        child: visual,
       ),
     );
   }

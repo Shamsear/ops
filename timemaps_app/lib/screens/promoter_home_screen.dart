@@ -179,27 +179,57 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
 
   Future<void> _makeCall(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9+]'), '');
-    if (cleanPhone.isEmpty) return;
+    if (cleanPhone.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No phone number available.')),
+        );
+      }
+      return;
+    }
     final uri = Uri.parse('tel:$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to place call to $phone.')),
-      );
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to place call to $phone.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to place call to $phone.')),
+        );
+      }
     }
   }
 
   Future<void> _openWhatsApp(String phone) async {
     final cleanPhone = phone.replaceAll(RegExp(r'[^0-9]'), '');
-    if (cleanPhone.isEmpty) return;
+    if (cleanPhone.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No WhatsApp number available.')),
+        );
+      }
+      return;
+    }
     final uri = Uri.parse('https://wa.me/$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Unable to open WhatsApp for $phone.')),
-      );
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to open WhatsApp for $phone.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Unable to open WhatsApp for $phone.')),
+        );
+      }
     }
   }
 
@@ -207,8 +237,20 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
     final uri = Uri.parse(
       'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}',
     );
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to open maps app.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Unable to open maps app.')),
+        );
+      }
     }
   }
 
@@ -324,7 +366,7 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                     label: 'Maps',
                                     icon: Icons.directions_rounded,
                                     autoWidth: true,
-                                    height: 36,
+                                    height: 44,
                                     onPressed: () => _openMap(_assignedStore!.storeName),
                                   ),
                                 ],
@@ -336,50 +378,64 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                   color: t.surfaceSubtle,
                                   borderRadius: BorderRadius.circular(AppRadius.sm),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Shift',
-                                              style: AppText.caption.copyWith(color: t.textMuted)),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            formatShiftRange(
-                                                _myShift!.startTime, _myShift!.endTime),
-                                            style: AppText.mono.copyWith(
-                                              fontSize: 14,
-                                              color: t.textPrimary,
-                                              fontWeight: FontWeight.w700,
-                                            ),
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final shiftCol = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Shift',
+                                            style: AppText.caption.copyWith(color: t.textMuted)),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          formatShiftRange(
+                                              _myShift!.startTime, _myShift!.endTime),
+                                          style: AppText.mono.copyWith(
+                                            fontSize: 14,
+                                            color: t.textPrimary,
+                                            fontWeight: FontWeight.w700,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Break',
-                                              style: AppText.caption.copyWith(color: t.textMuted)),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            _myShift!.breakTimings?.isNotEmpty == true
-                                                ? _myShift!.breakTimings!
-                                                : 'Unscheduled',
-                                            style: AppText.mono.copyWith(
-                                              fontSize: 13,
-                                              color: t.warning,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                            softWrap: true,
+                                        ),
+                                      ],
+                                    );
+                                    final breakCol = Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('Break',
+                                            style: AppText.caption.copyWith(color: t.textMuted)),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          _myShift!.breakTimings?.isNotEmpty == true
+                                              ? _myShift!.breakTimings!
+                                              : 'Unscheduled',
+                                          style: AppText.mono.copyWith(
+                                            fontSize: 13,
+                                            color: t.warning,
+                                            fontWeight: FontWeight.w600,
                                           ),
+                                          softWrap: true,
+                                        ),
+                                      ],
+                                    );
+                                    if (constraints.maxWidth < 290 ||
+                                        MediaQuery.textScalerOf(context).scale(1.0) >= 1.35) {
+                                      return Column(
+                                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                                        children: [
+                                          shiftCol,
+                                          const SizedBox(height: 10),
+                                          breakCol,
                                         ],
-                                      ),
-                                    ),
-                                  ],
+                                      );
+                                    }
+                                    return Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(child: shiftCol),
+                                        const SizedBox(width: 12),
+                                        Expanded(child: breakCol),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ),
                             ],
@@ -466,7 +522,7 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                     child: AppButton.secondary(
                                       label: 'Call',
                                       icon: Icons.phone_rounded,
-                                      height: 40,
+                                      height: 44,
                                       onPressed: () => _makeCall(_assignedStore!.supervisorPhone),
                                     ),
                                   ),
@@ -475,7 +531,7 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                     child: AppButton.secondary(
                                       label: 'WhatsApp',
                                       icon: Icons.chat_bubble_rounded,
-                                      height: 40,
+                                      height: 44,
                                       onPressed: () =>
                                           _openWhatsApp(_assignedStore!.supervisorPhone),
                                     ),

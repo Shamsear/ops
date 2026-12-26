@@ -308,12 +308,20 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         (_kpis['pending_drops_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
     final colsByEmirate =
         (_kpis['pending_collections_by_emirate'] as Map?)?.cast<String, int>() ?? const <String, int>{};
+    int countForEmirate(Map<String, int> byEm, String em) {
+      final target = em.toLowerCase();
+      int sum = 0;
+      byEm.forEach((k, v) {
+        if (k.toLowerCase().contains(target)) sum += v;
+      });
+      return sum;
+    }
     final pendingDrops = _selectedEmirate == 'All'
         ? ((_kpis['pending_drops'] as num?)?.toInt() ?? 0)
-        : (dropsByEmirate[_selectedEmirate] ?? 0);
+        : countForEmirate(dropsByEmirate, _selectedEmirate);
     final pendingCols = _selectedEmirate == 'All'
         ? ((_kpis['pending_collections'] as num?)?.toInt() ?? 0)
-        : (colsByEmirate[_selectedEmirate] ?? 0);
+        : countForEmirate(colsByEmirate, _selectedEmirate);
 
     return AppScreenScaffold(
       title: 'Live Ops',
@@ -420,6 +428,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           tooltip: 'Clear search',
                           onPressed: () {
+                            _searchDebounce?.cancel();
                             _searchController.clear();
                             setState(() => _searchQuery = '');
                           },
@@ -521,7 +530,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
   Widget _buildCalendarDateStrip(DateTime today, AppTokens t) {
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final extraHeight = textScale > 1.0 ? (textScale - 1.0) * 48.0 : 0.0;
+    final extraHeight = textScale > 1.0 ? (textScale - 1.0) * 84.0 : 0.0;
     final stripHeight = 72.0 + extraHeight;
 
     return SizedBox(
@@ -784,9 +793,13 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       return;
     }
     final uri = Uri.parse('tel:$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri);
+      } else {
+        _showNotice('Unable to place call to $phone.');
+      }
+    } catch (_) {
       _showNotice('Unable to place call to $phone.');
     }
   }
@@ -798,9 +811,13 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       return;
     }
     final uri = Uri.parse('https://wa.me/$cleanPhone');
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri, mode: LaunchMode.externalApplication);
-    } else {
+    try {
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        _showNotice('Unable to open WhatsApp for $phone.');
+      }
+    } catch (_) {
       _showNotice('Unable to open WhatsApp for $phone.');
     }
   }
@@ -835,16 +852,20 @@ class _TonalActionChip extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 15, color: color),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: AppText.label.copyWith(fontSize: 12, color: color),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.label.copyWith(fontSize: 12, color: color),
+                ),
               ),
             ],
           ),

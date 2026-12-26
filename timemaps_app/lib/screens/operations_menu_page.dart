@@ -88,7 +88,7 @@ class OperationsMenuPage extends StatelessWidget {
             children: [
               _MenuRow(
                 icon: Icons.campaign_rounded,
-                color: t.danger,
+                color: t.accent,
                 title: 'New Campaign Project',
                 subtitle: 'Create a brand roadshow or activation',
                 onTap: () => _open(context, () => const CreateProjectPage()),
@@ -162,7 +162,13 @@ class _MenuRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(Icons.chevron_right_rounded, color: t.textMuted, size: 20),
+            Icon(
+              Directionality.of(context) == TextDirection.rtl
+                  ? Icons.chevron_left_rounded
+                  : Icons.chevron_right_rounded,
+              color: t.textMuted,
+              size: 20,
+            ),
           ],
         ),
       ),

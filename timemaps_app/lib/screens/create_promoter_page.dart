@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -59,9 +61,13 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
     final phone = _phoneController.text.trim();
     final email = _emailController.text.trim();
 
+    final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
     final nameErr = name.isEmpty ? 'Enter the promoter\'s full name.' : null;
-    final phoneErr = phone.isEmpty ? 'Enter a UAE mobile phone number.' : null;
-    final emailErr = email.isNotEmpty && (!email.contains('@') || !email.contains('.'))
+    final phoneErr = phone.isEmpty
+        ? 'Enter a UAE mobile phone number.'
+        : (digits.length < 7 ? 'Enter a valid phone number.' : null);
+    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+    final emailErr = email.isNotEmpty && !emailRegex.hasMatch(email)
         ? 'Enter a valid email address.'
         : null;
 
@@ -87,6 +93,10 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
     setState(() => _isSaving = false);
 
     if (promoter != null) {
+      unawaited(NotificationService.show(
+        title: 'Promoter registered',
+        body: '${promoter.name} added to the active roster.',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Promoter "${promoter.name}" added to roster.')),
       );
@@ -188,7 +198,9 @@ class _CreatePromoterPageState extends State<CreatePromoterPage> {
                       .map((n) => SearchableOption<String>(value: n, label: n))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedNationality = val);
+                    if (val != null && val != _selectedNationality) {
+                      setState(() => _selectedNationality = val);
+                    }
                   },
                   onCustomValueSubmitted: (val) {
                     setState(() {

@@ -352,7 +352,7 @@ class AppTheme {
     accentSoft: Color(0xFFEFF6FF),
     success: Color(0xFF047857),
     successSoft: Color(0xFFECFDF5),
-    warning: Color(0xFFB45309),
+    warning: Color(0xFFA14807),
     warningSoft: Color(0xFFFFFBEB),
     danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEF2F2),
@@ -551,7 +551,7 @@ class AppTheme {
           color: t.onInkPrimary,
           fontWeight: FontWeight.w500,
         ),
-        actionTextColor: isDark ? const Color(0xFF2563EB) : const Color(0xFF93C5FD),
+        actionTextColor: t.onInkPrimary,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

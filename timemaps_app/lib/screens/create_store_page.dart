@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -14,7 +16,7 @@ class CreateStorePage extends StatefulWidget {
 }
 
 class _CreateStorePageState extends State<CreateStorePage> {
-  static const List<String> _emirates = [
+  final List<String> _emirates = [
     'Dubai',
     'Abu Dhabi',
     'Sharjah',
@@ -60,22 +62,30 @@ class _CreateStorePageState extends State<CreateStorePage> {
       _storeNameController.text = s.storeName;
       _customerCodeController.text = s.customerCode ?? '';
       _selectedRetailer = (s.chain != null && s.chain!.isNotEmpty) ? s.chain! : s.retailer;
+      if (_selectedRetailer.trim().isNotEmpty && !_chains.contains(_selectedRetailer)) {
+        _chains = {..._chains, _selectedRetailer}.toList()..sort();
+      }
       _branchCodeController.text = s.branchCode ?? '';
       _cityController.text = s.city ?? '';
       _smnContactController.text = s.smnContact ?? '';
       _merchandiserLeadController.text = s.merchandiserLead ?? '';
       _contactPersonController.text = s.contactPerson ?? '';
       _contactPhoneController.text = s.contactPhone ?? '';
-      if (_emirates.contains(s.emirate)) _selectedEmirate = s.emirate;
+      if (s.emirate.trim().isNotEmpty) {
+        if (!_emirates.contains(s.emirate)) {
+          _emirates.add(s.emirate);
+        }
+        _selectedEmirate = s.emirate;
+      }
     }
     _loadChains();
   }
 
   Future<void> _loadChains() async {
     final list = await ApiService.getDistinctChains();
-    if (!mounted || list.isEmpty) return;
+    if (!mounted) return;
     setState(() {
-      final merged = {..._chains, ...list, _selectedRetailer}.toList()..sort();
+      final merged = {..._chains, ...list, if (_selectedRetailer.trim().isNotEmpty) _selectedRetailer}.toList()..sort();
       _chains = merged;
     });
   }
@@ -122,7 +132,6 @@ class _CreateStorePageState extends State<CreateStorePage> {
         smnContact: _nullIfEmpty(_smnContactController.text),
         merchandiserLead: _nullIfEmpty(_merchandiserLeadController.text),
         branchCode: _nullIfEmpty(_branchCodeController.text),
-        locationAddress: _nullIfEmpty(_cityController.text),
         contactPerson: _nullIfEmpty(_contactPersonController.text),
         contactPhone: _nullIfEmpty(_contactPhoneController.text),
       );
@@ -147,6 +156,10 @@ class _CreateStorePageState extends State<CreateStorePage> {
     setState(() => _isSaving = false);
 
     if (store != null) {
+      unawaited(NotificationService.show(
+        title: widget.storeToEdit != null ? 'Store updated' : 'Store added',
+        body: '${store.storeName} · ${store.emirate}',
+      ));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -168,12 +181,17 @@ class _CreateStorePageState extends State<CreateStorePage> {
   }
 
   Widget _responsivePair(Widget a, Widget b) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth < 360) {
-          return Column(children: [a, const SizedBox(height: 12), b]);
+        if (constraints.maxWidth < 360 || textScale >= 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [a, const SizedBox(height: 12), b],
+          );
         }
         return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: a),
             const SizedBox(width: 10),
@@ -230,12 +248,17 @@ class _CreateStorePageState extends State<CreateStorePage> {
                       .map((c) => SearchableOption<String>(value: c, label: c))
                       .toList(),
                   onChanged: (val) {
-                    if (val != null) setState(() => _selectedRetailer = val);
+                    if (val != null && val != _selectedRetailer) {
+                      setState(() => _selectedRetailer = val);
+                    }
                   },
                   onCustomValueSubmitted: (val) {
                     setState(() {
                       _selectedRetailer = val;
-                      if (!_chains.contains(val)) _chains.insert(0, val);
+                      if (!_chains.contains(val)) {
+                        _chains.add(val);
+                        _chains.sort();
+                      }
                     });
                   },
                 ),

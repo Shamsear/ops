@@ -115,7 +115,7 @@ class _QuickCreateSheet extends StatelessWidget {
             const SizedBox(height: 6),
             _SheetActionTile(
               icon: Icons.campaign_rounded,
-              color: t.danger,
+              color: t.accent,
               title: 'New campaign',
               subtitle: 'Add a client activation roadshow',
               onTap: () => _open(context, const CreateProjectPage()),
@@ -203,7 +203,13 @@ class _SheetActionTile extends StatelessWidget {
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right_rounded, size: 20, color: t.textMuted),
+              Icon(
+                Directionality.of(context) == TextDirection.rtl
+                    ? Icons.chevron_left_rounded
+                    : Icons.chevron_right_rounded,
+                size: 20,
+                color: t.textMuted,
+              ),
             ],
           ),
         ),

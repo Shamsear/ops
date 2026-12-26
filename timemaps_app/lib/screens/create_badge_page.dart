@@ -23,7 +23,7 @@ class CreateBadgePage extends StatefulWidget {
 }
 
 class _CreateBadgePageState extends State<CreateBadgePage> {
-  static const List<String> _emirates = [
+  final List<String> _emirates = [
     'Dubai',
     'Abu Dhabi',
     'Sharjah',
@@ -111,7 +111,12 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
           _selectedStore = _stores.where((s) => s.id == widget.preselectedStoreId).firstOrNull;
         }
         _selectedStore ??= _stores.isNotEmpty ? _stores.first : null;
-        if (_selectedStore != null) _selectedEmirate = _selectedStore!.emirate;
+        if (_selectedStore != null && _selectedStore!.emirate.trim().isNotEmpty) {
+          if (!_emirates.contains(_selectedStore!.emirate)) {
+            _emirates.add(_selectedStore!.emirate);
+          }
+          _selectedEmirate = _selectedStore!.emirate;
+        }
         _isLoading = false;
       });
     } catch (_) {
@@ -218,7 +223,11 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
                                 .map((p) => SearchableOption<String>(
                                       value: p.name,
                                       label: p.name,
-                                      subtitle: '${p.phone} · ${p.nationality ?? "Staff"}',
+                                      subtitle: [
+                                        if (p.phone.trim().isNotEmpty) p.phone.trim(),
+                                        if (p.nationality != null && p.nationality!.trim().isNotEmpty)
+                                          p.nationality!.trim(),
+                                      ].join(' · '),
                                     ))
                                 .toList(),
                             onChanged: (val) {
@@ -229,10 +238,6 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
                                 });
                               }
                             },
-                            onCustomValueSubmitted: (val) => setState(() {
-                              _promoterNameController.text = val;
-                              _promoterError = null;
-                            }),
                           ),
                           const SizedBox(height: 14),
                           SearchableSelectField<ProjectModel>(
@@ -276,7 +281,12 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
                             onChanged: (store) => setState(() {
                               _selectedStore = store;
                               _storeError = null;
-                              if (store != null) _selectedEmirate = store.emirate;
+                              if (store != null && store.emirate.trim().isNotEmpty) {
+                                if (!_emirates.contains(store.emirate)) {
+                                  _emirates.add(store.emirate);
+                                }
+                                _selectedEmirate = store.emirate;
+                              }
                             }),
                           ),
                           const SizedBox(height: 14),
@@ -326,12 +336,15 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
                                 hint: 'LULU-DXB-9842',
                                 isMono: true,
                               );
-                              if (constraints.maxWidth < 360) {
+                              if (constraints.maxWidth < 360 ||
+                                  MediaQuery.textScalerOf(context).scale(1.0) >= 1.3) {
                                 return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [submitted, const SizedBox(height: 12), passNo],
                                 );
                               }
                               return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Expanded(child: submitted),
                                   const SizedBox(width: 10),

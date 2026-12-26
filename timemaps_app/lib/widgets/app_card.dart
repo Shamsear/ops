@@ -92,7 +92,27 @@ class AppCard extends StatelessWidget {
     final borderRadius = BorderRadius.circular(isFlat ? AppRadius.sm : AppRadius.md);
     final hasExplicitBorder = border != null && border != BorderSide.none;
 
-    Widget current = Container(
+    if (onTap != null) {
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: borderRadius,
+          border: hasExplicitBorder ? Border.fromBorderSide(border!) : null,
+          boxShadow: isFlat ? const <BoxShadow>[] : t.cardShadow,
+        ),
+        child: Material(
+          color: cardColor,
+          borderRadius: borderRadius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: borderRadius,
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      );
+    }
+
+    return Container(
       padding: padding,
       decoration: BoxDecoration(
         color: cardColor,
@@ -102,20 +122,6 @@ class AppCard extends StatelessWidget {
       ),
       child: child,
     );
-
-    if (onTap != null) {
-      current = Material(
-        color: Colors.transparent,
-        borderRadius: borderRadius,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: borderRadius,
-          child: current,
-        ),
-      );
-    }
-
-    return current;
   }
 }
 
@@ -127,28 +133,31 @@ class _GroupedAppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Container(
+    return DecoratedBox(
       decoration: BoxDecoration(
-        color: t.surface,
         borderRadius: BorderRadius.circular(AppRadius.md),
         boxShadow: t.cardShadow,
       ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (int i = 0; i < children.length; i++) ...[
-            if (i > 0)
-              Divider(
-                height: 1,
-                thickness: 1,
-                indent: 50,
-                color: t.borderSubtle,
-              ),
-            children[i],
+      child: Material(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (int i = 0; i < children.length; i++) ...[
+              if (i > 0)
+                Divider(
+                  height: 1,
+                  thickness: 1,
+                  indent: 50,
+                  color: t.borderSubtle,
+                ),
+              children[i],
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
