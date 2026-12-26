@@ -37,20 +37,46 @@ class ProjectModel {
   final String name;
   final String clientName;
   final String status;
+  final String? startDate;
+  final String? endDate;
+  final List<String> activeDates;
 
   ProjectModel({
     required this.id,
     required this.name,
     required this.clientName,
     required this.status,
+    this.startDate,
+    this.endDate,
+    this.activeDates = const [],
   });
 
+  static List<String> parseActiveDates(dynamic raw) {
+    if (raw is! List) return const [];
+    final set = <String>{};
+    for (final item in raw) {
+      final str = item?.toString().trim() ?? '';
+      if (str.isEmpty) continue;
+      set.add(str.contains('T') ? str.split('T').first : str);
+    }
+    return set.toList()..sort();
+  }
+
   factory ProjectModel.fromJson(Map<String, dynamic> json) {
+    String? normDate(dynamic v) {
+      final s = v?.toString().trim() ?? '';
+      if (s.isEmpty) return null;
+      return s.contains('T') ? s.split('T').first : s;
+    }
+
     return ProjectModel(
       id: json['id'] as int,
       name: json['name'] as String,
       clientName: json['client_name'] as String? ?? '',
       status: json['status'] as String? ?? 'ACTIVE',
+      startDate: normDate(json['start_date']),
+      endDate: normDate(json['end_date']),
+      activeDates: parseActiveDates(json['active_dates']),
     );
   }
 

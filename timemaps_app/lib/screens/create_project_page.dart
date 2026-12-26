@@ -155,6 +155,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
       clientName: client,
       startDate: apiStart,
       endDate: apiEnd,
+      activeDates: _useCustomDates ? sortedCustomDates : null,
     );
 
     if (!mounted) return;
@@ -442,7 +443,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Campaign stores the first-to-last span (${_formatSpan(sortedDates.first, sortedDates.last)}). After saving, you can open Batch Shifts pre-filled with these exact dates.',
+                  'Saves these exact ${sortedDates.length} date${sortedDates.length == 1 ? '' : 's'} to the campaign. After saving, you can open Batch Shifts pre-filled with them.',
                   style: AppText.caption.copyWith(color: t.textMuted),
                 ),
               ],

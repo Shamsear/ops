@@ -158,10 +158,29 @@ class ApiService {
     required String clientName,
     required String startDate,
     required String endDate,
+    List<String>? activeDates,
     String status = 'ACTIVE',
   }) async {
+    final normalizedActive = activeDates != null && activeDates.isNotEmpty
+        ? (activeDates
+            .map((d) => d.contains('T') ? d.split('T').first : d.trim())
+            .where((d) => d.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort())
+        : null;
+    final effectiveStart = normalizedActive != null ? normalizedActive.first : startDate;
+    final effectiveEnd = normalizedActive != null ? normalizedActive.last : endDate;
+
     if (isPreviewMode) {
-      final created = DemoData.createProject(name: name, clientName: clientName, status: status);
+      final created = DemoData.createProject(
+        name: name,
+        clientName: clientName,
+        startDate: effectiveStart,
+        endDate: effectiveEnd,
+        activeDates: normalizedActive,
+        status: status,
+      );
       _bumpMasterData();
       return created;
     }
@@ -172,8 +191,9 @@ class ApiService {
         body: jsonEncode({
           'name': name,
           'client_name': clientName,
-          'start_date': startDate,
-          'end_date': endDate,
+          'start_date': effectiveStart,
+          'end_date': effectiveEnd,
+          if (normalizedActive != null) 'active_dates': normalizedActive,
           'status': status,
         }),
       ).timeout(_timeout);
@@ -1312,7 +1332,7 @@ class ApiService {
       if (chain != null && chain != 'All') storesUrl += '&chain=eq.${Uri.encodeComponent(chain)}';
 
       String shiftsBaseUrl =
-          '$baseUrl/timemap_schedules?select=*,promoters(name,phone),projects(id,name,client_name,status)&order=shift_date.asc,id.asc';
+          '$baseUrl/timemap_schedules?select=*,promoters(name,phone),projects(id,name,client_name,status,start_date,end_date,active_dates)&order=shift_date.asc,id.asc';
       if (projectId != null) shiftsBaseUrl += '&project_id=eq.$projectId';
 
       // Fetch stores and the first shifts page concurrently instead of sequentially.

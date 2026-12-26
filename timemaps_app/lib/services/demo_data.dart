@@ -439,10 +439,21 @@ class DemoData {
   static ProjectModel createProject({
     required String name,
     required String clientName,
+    String? startDate,
+    String? endDate,
+    List<String>? activeDates,
     String status = 'ACTIVE',
   }) {
     ensureSeeded();
-    final p = ProjectModel(id: _nextId++, name: name, clientName: clientName, status: status);
+    final p = ProjectModel(
+      id: _nextId++,
+      name: name,
+      clientName: clientName,
+      status: status,
+      startDate: startDate,
+      endDate: endDate,
+      activeDates: activeDates ?? const [],
+    );
     _projects.add(p);
     return p;
   }
@@ -973,6 +984,9 @@ class DemoData {
                 'name': proj.name,
                 'client_name': proj.clientName,
                 'status': proj.status,
+                'start_date': proj.startDate,
+                'end_date': proj.endDate,
+                'active_dates': proj.activeDates.isNotEmpty ? proj.activeDates : null,
               },
           };
         })

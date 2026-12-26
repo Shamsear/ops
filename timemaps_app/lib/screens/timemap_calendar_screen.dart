@@ -669,6 +669,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     String name = fallbackName.isNotEmpty ? fallbackName : 'Campaign #$projectId';
     String clientName = '';
     String status = 'ACTIVE';
+    List<String> activeDates = const [];
     double totalHours = 0;
     final dateSet = <String>{};
     final promoterMap = <String, _PromoterWorkSummary>{};
@@ -686,6 +687,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         }
         if ((projObj['status']?.toString().trim() ?? '').isNotEmpty) {
           status = projObj['status'].toString().trim();
+        }
+        if (activeDates.isEmpty && projObj['active_dates'] is List) {
+          activeDates = ProjectModel.parseActiveDates(projObj['active_dates']);
         }
       }
 
@@ -748,6 +752,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       name: name,
       clientName: clientName,
       status: status,
+      activeDates: activeDates,
       shiftCount: matching.length,
       totalHours: totalHours,
       firstDate: sortedDates.isNotEmpty ? sortedDates.first : null,
@@ -755,6 +760,44 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       promoters: promoters,
       stores: stores,
     );
+  }
+
+  /// Collapses consecutive ISO dates into readable chips (e.g. `10 Jan`, `15–17 Jan`, `20 Jan`).
+  List<String> _formatActiveDateRuns(List<String> isoDates) {
+    final parsed = <DateTime>[];
+    for (final s in isoDates) {
+      final dt = DateTime.tryParse(s);
+      if (dt != null) parsed.add(DateTime(dt.year, dt.month, dt.day));
+    }
+    if (parsed.isEmpty) return const [];
+    parsed.sort();
+
+    final runs = <String>[];
+    DateTime runStart = parsed.first;
+    DateTime runEnd = parsed.first;
+
+    void flush() {
+      if (runStart == runEnd) {
+        runs.add(DateFormat('d MMM').format(runStart));
+      } else if (runStart.month == runEnd.month && runStart.year == runEnd.year) {
+        runs.add('${runStart.day}–${runEnd.day} ${DateFormat('MMM').format(runEnd)}');
+      } else {
+        runs.add('${DateFormat('d MMM').format(runStart)}–${DateFormat('d MMM').format(runEnd)}');
+      }
+    }
+
+    for (int i = 1; i < parsed.length; i++) {
+      final curr = parsed[i];
+      if (curr.difference(runEnd).inDays == 1) {
+        runEnd = curr;
+      } else if (curr != runEnd) {
+        flush();
+        runStart = curr;
+        runEnd = curr;
+      }
+    }
+    flush();
+    return runs;
   }
 
   String _formatDateSpan(String? start, String? end) {
@@ -888,6 +931,17 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
               _MetricPill(label: '$hoursLabel hrs', icon: Icons.schedule_rounded),
             ],
           ),
+          if (summary.activeDates.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final run in _formatActiveDateRuns(summary.activeDates))
+                  _MetricPill(label: run, icon: Icons.calendar_today_outlined),
+              ],
+            ),
+          ],
           const SizedBox(height: 12),
           AppButton.secondary(
             label: 'View promoters & project details',
@@ -1452,6 +1506,17 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                       StatusBadge.fromStatus(summary.status),
                     ],
                   ),
+                  if (summary.activeDates.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final run in _formatActiveDateRuns(summary.activeDates))
+                          _MetricPill(label: run, icon: Icons.calendar_today_outlined),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   KpiStrip(
                     items: [
@@ -1744,6 +1809,7 @@ class _ProjectSummary {
   final String name;
   final String clientName;
   final String status;
+  final List<String> activeDates;
   final int shiftCount;
   final double totalHours;
   final String? firstDate;
@@ -1756,6 +1822,7 @@ class _ProjectSummary {
     required this.name,
     required this.clientName,
     required this.status,
+    required this.activeDates,
     required this.shiftCount,
     required this.totalHours,
     required this.firstDate,

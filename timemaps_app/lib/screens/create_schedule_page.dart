@@ -329,6 +329,51 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                               _projectError = null;
                             }),
                           ),
+                          if (_selectedProject != null &&
+                              _selectedProject!.activeDates.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsetsDirectional.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: t.accentSoft,
+                                borderRadius: BorderRadius.circular(AppRadius.sm),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.event_repeat_rounded, size: 17, color: t.accent),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      '${_selectedProject!.activeDates.length} saved campaign dates',
+                                      style: AppText.caption.copyWith(
+                                        color: t.textPrimary,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      final saved = _selectedProject!.activeDates;
+                                      final first = DateTime.tryParse(saved.first);
+                                      setState(() {
+                                        _selectedDates
+                                          ..clear()
+                                          ..addAll(saved);
+                                        if (first != null) {
+                                          _currentCalendarMonth = DateTime(first.year, first.month, 1);
+                                        }
+                                        _datesError = null;
+                                      });
+                                    },
+                                    child: const Text('Apply dates'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 14),
                           SearchableSelectField<StoreModel>(
                             label: 'Store',

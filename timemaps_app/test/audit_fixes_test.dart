@@ -187,11 +187,29 @@ void main() {
       final newProj = await ApiService.createProject(
         name: 'Sync Campaign',
         clientName: 'IML',
-        startDate: '2026-12-26',
-        endDate: '2026-12-31',
+        startDate: '2026-12-10',
+        endDate: '2026-12-20',
+        activeDates: const ['2026-12-20', '2026-12-10', '2026-12-15', '2026-12-16', '2026-12-17'],
       );
       expect(newProj, isNotNull);
+      expect(newProj!.startDate, '2026-12-10');
+      expect(newProj.endDate, '2026-12-20');
+      expect(
+        newProj.activeDates,
+        ['2026-12-10', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-20'],
+      );
       expect(ApiService.masterDataVersion.value, masterBefore + 1);
+
+      final parsed = ProjectModel.fromJson({
+        'id': 99,
+        'name': 'Alt Days',
+        'client_name': 'Sadia',
+        'status': 'ACTIVE',
+        'start_date': '2026-12-10',
+        'end_date': '2026-12-20',
+        'active_dates': ['2026-12-17T00:00:00Z', '2026-12-10', '2026-12-10'],
+      });
+      expect(parsed.activeDates, ['2026-12-10', '2026-12-17']);
 
       final schedBefore = ApiService.schedulesVersion.value;
       final todayStr = DateTime.now().toIso8601String().substring(0, 10);
