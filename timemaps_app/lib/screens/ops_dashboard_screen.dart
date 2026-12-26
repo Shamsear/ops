@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -255,6 +256,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               currentIndex: _currentNavIndex,
               destinations: _destinations,
               onTap: _switchTab,
+              onQuickCreate: _openQuickCreate,
             ),
             Expanded(child: pageView),
           ],
@@ -263,12 +265,14 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     }
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: context.tokens.canvas,
       body: pageView,
       bottomNavigationBar: AppBottomNav(
         currentIndex: _currentNavIndex,
         destinations: _destinations,
         onTap: _switchTab,
+        onQuickCreate: _openQuickCreate,
       ),
     );
   }
@@ -326,14 +330,21 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     return AppScreenScaffold(
       title: 'Live Ops',
       subtitle: '${isToday ? 'Today · $dateShort' : dateShort}${ApiService.isPreviewMode ? ' · Sample preview' : ''}',
-      bottomClearance: false,
+      bottomClearance: true,
       onRefresh: () => _loadDashboardData(isUserPull: true),
       actions: [
-        IconButton(
-          icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
-          tooltip: 'Create or dispatch',
-          onPressed: _openQuickCreate,
-        ),
+        if (isToday)
+          const Padding(
+            padding: EdgeInsetsDirectional.only(end: 4),
+            child: Center(
+              child: StatusBadge(
+                label: 'LIVE',
+                variant: StatusVariant.success,
+                showDot: true,
+                livePulse: true,
+              ),
+            ),
+          ),
         const OperatorHeaderButton(),
       ],
       slivers: [
@@ -371,37 +382,17 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
           ),
         ),
 
-        // Spacious 2x2 modern KPI grid (zero label truncation!)
+        // Bento Hero KPI section (dominant Live Coverage card + compact Logistics tiles)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 14),
-            child: KpiStrip(
-              items: [
-                KpiStripItem(
-                  label: 'Live stores',
-                  value: '${filteredStores.length}',
-                  icon: Icons.storefront_rounded,
-                  valueColor: t.accent,
-                ),
-                KpiStripItem(
-                  label: 'Active staff',
-                  value: '${distinctStaff.length}',
-                  icon: Icons.groups_rounded,
-                  valueColor: t.success,
-                ),
-                KpiStripItem(
-                  label: 'Drops due',
-                  value: '$pendingDrops',
-                  icon: Icons.local_shipping_rounded,
-                  valueColor: pendingDrops > 0 ? t.warning : t.textPrimary,
-                ),
-                KpiStripItem(
-                  label: 'Collections',
-                  value: '$pendingCols',
-                  icon: Icons.repeat_rounded,
-                  valueColor: pendingCols > 0 ? t.accent : t.textPrimary,
-                ),
-              ],
+            child: _buildBentoKpis(
+              storesCount: filteredStores.length,
+              totalStores: _allLiveStores.length,
+              staffCount: distinctStaff.length,
+              pendingDrops: pendingDrops,
+              pendingCols: pendingCols,
+              t: t,
             ),
           ),
         ),
@@ -552,56 +543,71 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
             button: true,
             selected: isSelected,
             label: '${DateFormat('EEEE d MMMM').format(day)}${count > 0 ? ", $count campaigns" : ""}',
-            child: InkWell(
-              onTap: () => _selectDate(day),
-              borderRadius: BorderRadius.circular(14),
-              child: AnimatedContainer(
-                duration: appMotionDuration(context, 160),
-                width: _stripItemWidth,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? t.inkPrimary
-                      : (isToday ? t.accentSoft : t.surface),
-                  borderRadius: BorderRadius.circular(14),
-                  boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      DateFormat('E').format(day),
-                      style: AppText.caption.copyWith(
-                        fontSize: 11.5,
-                        color: isSelected
-                            ? t.onInkPrimary.withOpacity(0.75)
-                            : (isToday ? t.accent : t.textMuted),
-                      ),
+            child: PressScale(
+              scale: 0.94,
+              child: InkWell(
+                onTap: () {
+                  AppHaptics.tick();
+                  _selectDate(day);
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: AnimatedContainer(
+                  duration: appMotionDuration(context, 190),
+                  curve: AppMotion.easeOutStrong,
+                  width: _stripItemWidth,
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? t.inkPrimary
+                        : (isToday ? t.accentSoft : t.surface),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isSelected
+                          ? Colors.transparent
+                          : (isToday ? t.accent.withValues(alpha: 0.30) : t.cardHairline),
+                      width: 0.8,
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${day.day}',
-                      style: AppText.bodyBold.copyWith(
-                        fontSize: 15.5,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                        color: isSelected
-                            ? t.onInkPrimary
-                            : (isToday ? t.accent : t.textPrimary),
+                    boxShadow: isSelected ? const <BoxShadow>[] : t.cardShadow,
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        DateFormat('E').format(day),
+                        style: AppText.caption.copyWith(
+                          fontSize: 11.5,
+                          color: isSelected
+                              ? t.onInkPrimary.withValues(alpha: 0.78)
+                              : (isToday ? t.accent : t.textMuted),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Container(
-                      width: 5,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: count > 0
-                            ? (isSelected ? t.onInkPrimary : t.accent)
-                            : Colors.transparent,
+                      const SizedBox(height: 3),
+                      Text(
+                        '${day.day}',
+                        style: AppText.bodyBold.copyWith(
+                          fontSize: 16,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          color: isSelected
+                              ? t.onInkPrimary
+                              : (isToday ? t.accent : t.textPrimary),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 5),
+                      // Micro campaign-density spark pill
+                      AnimatedContainer(
+                        duration: appMotionDuration(context, 220),
+                        width: count == 0 ? 5 : (6.0 + (count.clamp(1, 6) * 3.0)),
+                        height: 4,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.full),
+                          color: count > 0
+                              ? (isSelected ? t.onInkPrimary : t.accent)
+                              : Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -611,17 +617,199 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     );
   }
 
-  Widget _buildLiveStoreCard(LiveStoreHub store, AppTokens t) {
-    return AppCard(
+  Widget _buildBentoKpis({
+    required int storesCount,
+    required int totalStores,
+    required int staffCount,
+    required int pendingDrops,
+    required int pendingCols,
+    required AppTokens t,
+  }) {
+    final coverageRatio = totalStores > 0 ? (storesCount / totalStores).clamp(0.0, 1.0) : 0.0;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final heroCard = AppCard(
       padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          // Store Header (generous wrapping, zero truncation)
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: store.retailer, size: 42),
+              Expanded(
+                child: Text(
+                  'Live coverage',
+                  style: AppText.label.copyWith(color: t.textSecondary),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              ProgressRing(
+                progress: coverageRatio,
+                size: 40,
+                strokeWidth: 4.5,
+                color: t.accent,
+                trackColor: t.surfaceSubtle,
+                center: Text(
+                  '${(coverageRatio * 100).round()}%',
+                  style: AppText.caption.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: t.accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: AnimatedRollingNumber(
+              value: storesCount,
+              style: AppText.heroNumber.copyWith(color: t.textPrimary),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'stores',
+                style: AppText.caption.copyWith(color: t.textMuted),
+              ),
+              StatusBadge(
+                label: '$staffCount staff',
+                variant: StatusVariant.success,
+                showDot: true,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final dropsCard = _BentoSideTile(
+      label: 'Drops due',
+      value: pendingDrops,
+      icon: Icons.local_shipping_rounded,
+      color: pendingDrops > 0 ? t.warning : t.textSecondary,
+    );
+
+    final colsCard = _BentoSideTile(
+      label: 'Collections',
+      value: pendingCols,
+      icon: Icons.repeat_rounded,
+      color: pendingCols > 0 ? t.accent : t.textSecondary,
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 340 || textScale >= 1.3) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              heroCard,
+              const SizedBox(height: 10),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: dropsCard),
+                    const SizedBox(width: 10),
+                    Expanded(child: colsCard),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+
+        return IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 6, child: heroCard),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 4,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: dropsCard),
+                    const SizedBox(height: 10),
+                    Expanded(child: colsCard),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildLiveStoreCard(LiveStoreHub store, AppTokens t) {
+    final primaryPhone = (store.storeContactPhone?.trim().isNotEmpty ?? false)
+        ? store.storeContactPhone!
+        : store.supervisorPhone;
+
+    return Dismissible(
+      key: ValueKey<String>('store_swipe_${store.storeId}'),
+      background: Container(
+        alignment: AlignmentDirectional.centerStart,
+        padding: const EdgeInsetsDirectional.only(start: 20),
+        decoration: BoxDecoration(
+          color: t.accentSoft,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.phone_rounded, color: t.accent, size: 20),
+            const SizedBox(width: 6),
+            Text('Call', style: AppText.label.copyWith(color: t.accent)),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        alignment: AlignmentDirectional.centerEnd,
+        padding: const EdgeInsetsDirectional.only(end: 20),
+        decoration: BoxDecoration(
+          color: t.successSoft,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('WhatsApp', style: AppText.label.copyWith(color: t.success)),
+            const SizedBox(width: 6),
+            Icon(Icons.chat_bubble_rounded, color: t.success, size: 19),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        AppHaptics.confirm();
+        if (direction == DismissDirection.startToEnd) {
+          await _makeCall(primaryPhone);
+        } else {
+          await _openWhatsApp(primaryPhone);
+        }
+        return false; // Snap back non-destructively!
+      },
+      child: AppCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Store Header with restored chain brand avatar
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InitialsAvatar(name: store.retailer, size: 42, useBrandColor: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -696,11 +884,16 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
           ],
         ],
       ),
+    ),
     );
   }
 
-  // Dedicated 3-line layout so promoter name, shift, break, AND actions NEVER truncate!
+  // Dedicated layout with Flighty-style live shift progress bar (zero truncation!)
   Widget _buildPromoterRow(LiveStoreHub store, int projectId, LivePromoterShift p, AppTokens t) {
+    final shiftProgress = _computeShiftProgress(p.startTime, p.endTime);
+    final now = DateTime.now();
+    final isViewingToday = _isSameDay(_selectedDate, DateTime(now.year, now.month, now.day));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -734,6 +927,14 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               ),
           ],
         ),
+        if (isViewingToday && shiftProgress != null) ...[
+          const SizedBox(height: 8),
+          _ShiftProgressTrack(
+            progress: shiftProgress.ratio,
+            label: shiftProgress.label,
+            color: shiftProgress.isActive ? t.success : t.accent,
+          ),
+        ],
         const SizedBox(height: 10),
         Row(
           children: [
@@ -826,6 +1027,135 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
+
+  ({double ratio, String label, bool isActive})? _computeShiftProgress(
+    String startRaw,
+    String endRaw,
+  ) {
+    int? toMinutes(String raw) {
+      final parts = raw.trim().split(':');
+      if (parts.length < 2) return null;
+      final h = int.tryParse(parts[0]);
+      final m = int.tryParse(parts[1]);
+      if (h == null || m == null) return null;
+      return h * 60 + m;
+    }
+
+    final start = toMinutes(startRaw);
+    var end = toMinutes(endRaw);
+    if (start == null || end == null || start == end) return null;
+    if (end < start) end += 24 * 60;
+
+    final now = DateTime.now();
+    var current = now.hour * 60 + now.minute;
+    if (current < start && end > 24 * 60) current += 24 * 60;
+
+    if (current < start) {
+      final minsUntil = start - current;
+      final lbl = minsUntil >= 60 ? 'Starts in ${minsUntil ~/ 60}h' : 'Starts in ${minsUntil}m';
+      return (ratio: 0.0, label: lbl, isActive: false);
+    }
+    if (current >= end) {
+      return (ratio: 1.0, label: 'Completed', isActive: false);
+    }
+    final ratio = ((current - start) / (end - start)).clamp(0.0, 1.0);
+    final left = end - current;
+    final lbl = left >= 60 ? '${left ~/ 60}h ${left % 60}m left' : '${left}m left';
+    return (ratio: ratio, label: lbl, isActive: true);
+  }
+}
+
+class _BentoSideTile extends StatelessWidget {
+  final String label;
+  final int value;
+  final IconData icon;
+  final Color color;
+
+  const _BentoSideTile({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return AppCard.compact(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.caption.copyWith(color: t.textSecondary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          AnimatedRollingNumber(
+            value: value,
+            style: AppText.display.copyWith(fontSize: 22, color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShiftProgressTrack extends StatelessWidget {
+  final double progress;
+  final String label;
+  final Color color;
+
+  const _ShiftProgressTrack({
+    required this.progress,
+    required this.label,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            child: SizedBox(
+              height: 4,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: ColoredBox(color: t.borderStrong.withValues(alpha: 0.45))),
+                  FractionallySizedBox(
+                    widthFactor: progress.clamp(0.0, 1.0),
+                    child: ColoredBox(color: color),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          label,
+          style: AppText.caption.copyWith(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _TonalActionChip extends StatelessWidget {
@@ -845,29 +1175,35 @@ class _TonalActionChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        onTap: onTap,
+    return PressScale(
+      scale: 0.95,
+      child: Material(
+        color: bg,
         borderRadius: BorderRadius.circular(10),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 15, color: color),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.label.copyWith(fontSize: 12, color: color),
+        child: InkWell(
+          onTap: () {
+            AppHaptics.light();
+            onTap();
+          },
+          borderRadius: BorderRadius.circular(10),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 15, color: color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.label.copyWith(fontSize: 12, color: color),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

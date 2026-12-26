@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 
@@ -151,6 +152,7 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
     setState(() => _isSaving = false);
 
     if (success) {
+      AppHaptics.confirm();
       unawaited(NotificationService.show(
         title: 'Audit submitted',
         body: '${_selectedPromoter!.name} scored ${_overallScore.toStringAsFixed(1)} / 5.0.',
@@ -217,6 +219,55 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Live radial score gauge hero card
+                    AppCard(
+                      padding: const EdgeInsets.all(18),
+                      child: Row(
+                        children: [
+                          ProgressRing(
+                            progress: _overallScore / 5.0,
+                            size: 68,
+                            strokeWidth: 7,
+                            color: _scoredCount == 0
+                                ? t.borderStrong
+                                : (_overallScore >= 4.0 ? t.success : t.warning),
+                            trackColor: t.surfaceSubtle,
+                            center: AnimatedRollingNumber(
+                              value: _overallScore,
+                              fractionDigits: 1,
+                              style: AppText.title.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: t.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _scoredCount == 0
+                                      ? 'Scorecard ready'
+                                      : (_overallScore >= 4.5
+                                          ? 'Excellent execution'
+                                          : (_overallScore >= 3.5
+                                              ? 'Solid performance'
+                                              : 'Needs coaching')),
+                                  style: AppText.title.copyWith(color: t.textPrimary),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '$_scoredCount of 4 criteria rated',
+                                  style: AppText.caption.copyWith(color: t.textMuted),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     AppCard(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -367,34 +418,51 @@ class _PromoterAuditPageState extends State<PromoterAuditPage> {
                   button: true,
                   selected: score == val,
                   label: '$title $val of 5',
-                  child: Material(
-                    color: isFilled ? t.warningSoft : t.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                    child: InkWell(
-                      onTap: () => onChanged(val),
+                  child: PressScale(
+                    scale: 0.91,
+                    child: Material(
+                      color: isFilled ? t.warningSoft : t.surfaceSubtle,
                       borderRadius: BorderRadius.circular(AppRadius.sm),
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(AppRadius.sm),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.star_rounded,
-                              size: 16,
-                              color: isFilled ? t.warning : t.textMuted,
-                            ),
-                            const SizedBox(width: 2),
-                            Text(
-                              '$val',
-                              style: AppText.mono.copyWith(
-                                fontSize: 12,
-                                color: isFilled ? t.warning : t.textSecondary,
+                      child: InkWell(
+                        onTap: () {
+                          AppHaptics.light();
+                          onChanged(val);
+                        },
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        child: AnimatedContainer(
+                          duration: AppMotion.duration(context, AppMotion.quick),
+                          curve: AppMotion.easeOutStrong,
+                          constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            border: isFilled
+                                ? Border.all(color: t.warning.withValues(alpha: 0.35), width: 1.0)
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              AnimatedScale(
+                                scale: isFilled ? 1.12 : 1.0,
+                                duration: AppMotion.duration(context, AppMotion.quick),
+                                curve: AppMotion.easeOutStrong,
+                                child: Icon(
+                                  Icons.star_rounded,
+                                  size: 16,
+                                  color: isFilled ? t.warning : t.textMuted,
+                                ),
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 2),
+                              Text(
+                                '$val',
+                                style: AppText.mono.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: isFilled ? FontWeight.w700 : FontWeight.w500,
+                                  color: isFilled ? t.warning : t.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

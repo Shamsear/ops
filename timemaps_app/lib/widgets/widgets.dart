@@ -1,3 +1,4 @@
+export 'animated_rolling_number.dart';
 export 'app_bottom_nav.dart';
 export 'app_button.dart';
 export 'app_card.dart';
@@ -10,9 +11,12 @@ export 'filter_pill.dart';
 export 'initials_avatar.dart';
 export 'kpi_strip.dart';
 export 'kpi_tile.dart';
+export 'liquid_glass_surface.dart';
 export 'operator_profile_sheet.dart';
+export 'progress_ring.dart';
 export 'quick_create_sheet.dart';
 export 'searchable_select_field.dart';
 export 'section_header.dart';
+export 'slide_to_confirm.dart';
 export 'status_badge.dart';
 export 'sticky_action_bar.dart';

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import 'create_badge_page.dart';
@@ -154,7 +155,7 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
       title: 'Badges',
       subtitle: 'Store gate passes and security clearance',
       leading: widget.isEmbedded ? null : const BackButton(),
-      bottomClearance: false,
+      bottomClearance: widget.isEmbedded,
       onRefresh: _loadBadges,
       actions: [
         IconButton(
@@ -319,7 +320,11 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: badge.promoterName, size: 42),
+              InitialsAvatar(
+                name: badge.retailer.isNotEmpty ? badge.retailer : badge.promoterName,
+                size: 42,
+                useBrandColor: badge.retailer.isNotEmpty,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -374,38 +379,41 @@ class _BadgeTrackerScreenState extends State<BadgeTrackerScreen>
             softWrap: true,
           ),
           const SizedBox(height: 14),
-          // Smooth rounded 3-step progress bar
+          // Animated 3-step progress bar with glowing active node
           Row(
             children: [
-              Expanded(
-                child: Container(
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: stage >= 1 ? t.warning : t.surfaceSubtle,
+              for (int step = 1; step <= 3; step++) ...[
+                if (step > 1) const SizedBox(width: 6),
+                Expanded(
+                  child: ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.full),
+                    child: SizedBox(
+                      height: 6,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(child: ColoredBox(color: t.surfaceSubtle)),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween<double>(end: stage >= step ? 1.0 : 0.0),
+                            duration: AppMotion.duration(context, const Duration(milliseconds: 380)),
+                            curve: AppMotion.easeOutStrong,
+                            builder: (context, val, _) => FractionallySizedBox(
+                              widthFactor: val,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: step == 1
+                                      ? t.warning
+                                      : (step == 2 ? t.accent : t.success),
+                                  borderRadius: BorderRadius.circular(AppRadius.full),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Container(
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: stage >= 2 ? t.accent : t.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Container(
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: stage >= 3 ? t.success : t.surfaceSubtle,
-                    borderRadius: BorderRadius.circular(AppRadius.full),
-                  ),
-                ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 6),
@@ -601,23 +609,32 @@ class _BadgeUpdateSheetState extends State<_BadgeUpdateSheet> {
               ),
               const SizedBox(height: 12),
             ],
-            for (final stage in widget.stages)
-              RadioListTile<String>(
-                value: stage,
-                groupValue: _selectedStatus,
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                activeColor: t.accent,
-                title: Text(
-                  StatusBadge.formatStatusLabel(stage),
-                  style: AppText.body.copyWith(color: t.textPrimary),
-                ),
-                onChanged: _isSaving
-                    ? null
-                    : (val) {
-                        if (val != null) setState(() => _selectedStatus = val);
-                      },
+            RadioGroup<String>(
+              groupValue: _selectedStatus,
+              onChanged: (val) {
+                if (!_isSaving && val != null) {
+                  AppHaptics.tick();
+                  setState(() => _selectedStatus = val);
+                }
+              },
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final stage in widget.stages)
+                    RadioListTile<String>(
+                      value: stage,
+                      enabled: !_isSaving,
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      activeColor: t.accent,
+                      title: Text(
+                        StatusBadge.formatStatusLabel(stage),
+                        style: AppText.body.copyWith(color: t.textPrimary),
+                      ),
+                    ),
+                ],
               ),
+            ),
             const SizedBox(height: 10),
             AppTextField(
               controller: _badgeNoController,

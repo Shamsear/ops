@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../widgets/widgets.dart';
 import 'ops_dashboard_screen.dart';
@@ -30,6 +31,7 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _emailError;
   String? _passwordError;
   String? _authError;
+  int _errorShakeCount = 0;
 
   @override
   void dispose() {
@@ -56,6 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _emailError = emailErr;
         _passwordError = passErr;
         _authError = null;
+        _errorShakeCount++;
       });
       return;
     }
@@ -75,6 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _isLoading = false;
         _authError = e.message;
+        _errorShakeCount++;
       });
       return;
     }
@@ -84,6 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (user == null) {
       setState(() {
         _authError = 'Incorrect email or password. Check your details and try again.';
+        _errorShakeCount++;
       });
       return;
     }
@@ -278,156 +283,187 @@ class _LoginScreenState extends State<LoginScreen> {
 
     return Scaffold(
       backgroundColor: t.canvas,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              padding: const EdgeInsetsDirectional.symmetric(
-                horizontal: AppSpacing.screenH,
-                vertical: 24,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight - 48),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Center(
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 64,
-                                height: 64,
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
-                                  boxShadow: t.cardShadow,
-                                ),
-                                child: Image.asset(
-                                  'assets/images/iml_app_icon.png',
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (_, __, ___) => Icon(
-                                    Icons.warehouse_rounded,
-                                    color: t.textPrimary,
-                                    size: 30,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
-                              Text(
-                                'IML Ops',
-                                style: AppText.display.copyWith(fontSize: 28, color: t.textPrimary),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Field Operations Platform',
-                                style: AppText.bodySmall.copyWith(color: t.textMuted),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 30),
-                        AppCard(
-                          padding: const EdgeInsets.all(22),
-                          child: AutofillGroup(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  'Welcome back',
-                                  style: AppText.titleLarge.copyWith(color: t.textPrimary),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Sign in with your work account',
-                                  style: AppText.bodySmall.copyWith(color: t.textMuted),
-                                ),
-                                const SizedBox(height: 20),
-                                if (_authError != null) ...[
+      body: AtmosphericBackdrop(
+        intense: true,
+        child: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                padding: const EdgeInsetsDirectional.symmetric(
+                  horizontal: AppSpacing.screenH,
+                  vertical: 24,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight - 48),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          MotionEntrance(
+                            index: 0,
+                            child: Center(
+                              child: Column(
+                                children: [
                                   Container(
-                                    padding: const EdgeInsets.all(12),
+                                    width: 70,
+                                    height: 70,
+                                    padding: const EdgeInsets.all(6),
                                     decoration: BoxDecoration(
-                                      color: t.dangerSoft,
-                                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(20),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: t.accent.withValues(alpha: 0.20),
+                                          blurRadius: 24,
+                                          offset: const Offset(0, 8),
+                                        ),
+                                        ...t.cardShadow,
+                                      ],
                                     ),
-                                    child: Text(
-                                      _authError!,
-                                      style: AppText.caption.copyWith(color: t.danger),
+                                    child: Image.asset(
+                                      'assets/images/iml_app_icon.png',
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) => Icon(
+                                        Icons.warehouse_rounded,
+                                        color: t.textPrimary,
+                                        size: 32,
+                                      ),
                                     ),
                                   ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 18),
+                                  Text(
+                                    'IML Ops',
+                                    style: AppText.display.copyWith(fontSize: 32, color: t.textPrimary),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'UAE Field Operations & Logistics',
+                                    style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                                  ),
                                 ],
-                                AppTextField(
-                                  controller: _emailController,
-                                  label: 'Work email',
-                                  hint: 'name@imlme.com',
-                                  errorText: _emailError,
-                                  keyboardType: TextInputType.emailAddress,
-                                  textInputAction: TextInputAction.next,
-                                  autofillHints: const [AutofillHints.email],
-                                  onChanged: (_) {
-                                    if (_emailError != null) setState(() => _emailError = null);
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-                                AppTextField(
-                                  controller: _passwordController,
-                                  label: 'Password',
-                                  hint: 'Enter your password',
-                                  errorText: _passwordError,
-                                  obscureText: _obscurePassword,
-                                  textInputAction: TextInputAction.done,
-                                  autofillHints: const [AutofillHints.password],
-                                  onSubmitted: (_) => _handleLogin(),
-                                  onChanged: (_) {
-                                    if (_passwordError != null) {
-                                      setState(() => _passwordError = null);
-                                    }
-                                  },
-                                  suffixIcon: IconButton(
-                                    icon: Icon(
-                                      _obscurePassword
-                                          ? Icons.visibility_off_outlined
-                                          : Icons.visibility_outlined,
-                                      size: 20,
-                                      color: t.textMuted,
-                                    ),
-                                    tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-                                    onPressed: () =>
-                                        setState(() => _obscurePassword = !_obscurePassword),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+                          MotionEntrance(
+                            index: 1,
+                            child: ShakeOnError(
+                              trigger: _errorShakeCount,
+                              child: LiquidGlassSurface(
+                                borderRadius: 28,
+                                blurSigma: 24,
+                                refractStrength: 10,
+                                padding: const EdgeInsets.all(22),
+                                child: AutofillGroup(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        'Welcome back',
+                                        style: AppText.titleLarge.copyWith(color: t.textPrimary),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Sign in with your work account',
+                                        style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                                      ),
+                                      const SizedBox(height: 20),
+                                      if (_authError != null) ...[
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: t.dangerSoft,
+                                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                                          ),
+                                          child: Text(
+                                            _authError!,
+                                            style: AppText.caption.copyWith(color: t.danger),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                      ],
+                                      AppTextField(
+                                        controller: _emailController,
+                                        label: 'Work email',
+                                        hint: 'name@imlme.com',
+                                        errorText: _emailError,
+                                        keyboardType: TextInputType.emailAddress,
+                                        textInputAction: TextInputAction.next,
+                                        autofillHints: const [AutofillHints.email],
+                                        onChanged: (_) {
+                                          if (_emailError != null) setState(() => _emailError = null);
+                                        },
+                                      ),
+                                      const SizedBox(height: 16),
+                                      AppTextField(
+                                        controller: _passwordController,
+                                        label: 'Password',
+                                        hint: 'Enter your password',
+                                        errorText: _passwordError,
+                                        obscureText: _obscurePassword,
+                                        textInputAction: TextInputAction.done,
+                                        autofillHints: const [AutofillHints.password],
+                                        onSubmitted: (_) => _handleLogin(),
+                                        onChanged: (_) {
+                                          if (_passwordError != null) {
+                                            setState(() => _passwordError = null);
+                                          }
+                                        },
+                                        suffixIcon: IconButton(
+                                          icon: AnimatedSwitcher(
+                                            duration: AppMotion.duration(context, AppMotion.quick),
+                                            child: Icon(
+                                              _obscurePassword
+                                                  ? Icons.visibility_off_outlined
+                                                  : Icons.visibility_outlined,
+                                              key: ValueKey<bool>(_obscurePassword),
+                                              size: 20,
+                                              color: t.textMuted,
+                                            ),
+                                          ),
+                                          tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+                                          onPressed: () {
+                                            AppHaptics.tick();
+                                            setState(() => _obscurePassword = !_obscurePassword);
+                                          },
+                                        ),
+                                      ),
+                                      const SizedBox(height: 22),
+                                      AppButton(
+                                        label: _isLoading ? 'Signing in...' : 'Sign in',
+                                        loading: _isLoading,
+                                        onPressed: _isLoading ? null : _handleLogin,
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 22),
-                                AppButton(
-                                  label: _isLoading ? 'Signing in...' : 'Sign in',
-                                  loading: _isLoading,
-                                  onPressed: _isLoading ? null : _handleLogin,
+                              ),
+                            ),
+                          ),
+                          if (_kEnableDemoPersonas) ...[
+                            const SizedBox(height: 14),
+                            MotionEntrance(
+                              index: 2,
+                              child: Center(
+                                child: AppButton.text(
+                                  label: 'Use demo account',
+                                  autoWidth: true,
+                                  onPressed: _openDemoSheet,
                                 ),
-                              ],
+                              ),
                             ),
-                          ),
-                        ),
-                        if (_kEnableDemoPersonas) ...[
-                          const SizedBox(height: 14),
-                          Center(
-                            child: AppButton.text(
-                              label: 'Use demo account',
-                              autoWidth: true,
-                              onPressed: _openDemoSheet,
-                            ),
-                          ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

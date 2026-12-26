@@ -124,7 +124,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       title: 'Stores',
       subtitle: '${_allStores.length} active hypermarket branches',
       leading: widget.isEmbedded ? null : const BackButton(),
-      bottomClearance: false,
+      bottomClearance: widget.isEmbedded,
       onRefresh: _loadStores,
       actions: [
         IconButton(
@@ -284,7 +284,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: chain, size: 42),
+              InitialsAvatar(name: chain, size: 42, useBrandColor: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

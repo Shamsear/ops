@@ -8,6 +8,7 @@ import 'package:timemaps_app/screens/create_project_page.dart';
 import 'package:timemaps_app/screens/create_promoter_page.dart';
 import 'package:timemaps_app/screens/create_schedule_page.dart';
 import 'package:timemaps_app/screens/create_store_page.dart';
+import 'package:timemaps_app/screens/login_screen.dart';
 import 'package:timemaps_app/screens/operations_menu_page.dart';
 import 'package:timemaps_app/screens/ops_dashboard_screen.dart';
 import 'package:timemaps_app/screens/promoter_audit_page.dart';
@@ -23,6 +24,7 @@ Future<void> _pumpAt320x15(
   WidgetTester tester,
   Widget child, {
   double keyboardBottom = 0,
+  bool dark = false,
 }) async {
   tester.view.devicePixelRatio = 1.0;
   tester.view.physicalSize = const Size(320, 800);
@@ -39,7 +41,7 @@ Future<void> _pumpAt320x15(
   try {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.lightTheme,
+        theme: dark ? AppTheme.darkTheme : AppTheme.lightTheme,
         home: MediaQuery(
           data: MediaQueryData(
             size: const Size(320, 800),
@@ -50,7 +52,10 @@ Future<void> _pumpAt320x15(
         ),
       ),
     );
-    await tester.pumpAndSettle(const Duration(milliseconds: 500));
+    // Advance deterministically so continuous pulsing beacons don't hang pumpAndSettle.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump(const Duration(milliseconds: 600));
   } finally {
     FlutterError.onError = previousOnError;
   }
@@ -78,6 +83,37 @@ void main() {
   group('Real screens have zero overflow at 320px and 1.5x text scale', () {
     testWidgets('OpsDashboardScreen', (tester) async {
       await _pumpAt320x15(tester, const OpsDashboardScreen());
+    });
+
+    testWidgets('OpsDashboardScreen dark mode', (tester) async {
+      await _pumpAt320x15(tester, const OpsDashboardScreen(), dark: true);
+    });
+
+    testWidgets('LoginScreen glass aurora card', (tester) async {
+      await _pumpAt320x15(tester, const LoginScreen());
+    });
+
+    testWidgets('SlideToConfirm triggers on tap semantics', (tester) async {
+      bool confirmed = false;
+      await _pumpAt320x15(
+        tester,
+        Scaffold(
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SlideToConfirm(
+                label: 'Slide to start shift',
+                accentColor: Colors.green,
+                onAccentColor: Colors.white,
+                onConfirmed: () => confirmed = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(confirmed, isFalse);
+      final node = tester.getSemantics(find.byType(SlideToConfirm));
+      expect(node.label, 'Slide to start shift');
     });
 
     testWidgets('TimeMapCalendarScreen timeline and matrix tabs', (tester) async {

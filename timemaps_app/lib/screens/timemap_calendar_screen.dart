@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -274,17 +275,18 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       title: 'Schedule',
       subtitle: 'Timeline, shift matrix, and export',
       leading: widget.isEmbedded ? null : const BackButton(),
-      bottomClearance: false,
+      bottomClearance: widget.isEmbedded,
       onRefresh: _loadAllData,
       actions: [
-        IconButton(
-          icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
-          tooltip: 'Create or dispatch',
-          onPressed: () async {
-            final changed = await showQuickCreateSheet(context);
-            if (changed == true && mounted) _loadAllData();
-          },
-        ),
+        if (!widget.isEmbedded)
+          IconButton(
+            icon: Icon(Icons.add_rounded, size: 24, color: t.textPrimary),
+            tooltip: 'Create or dispatch',
+            onPressed: () async {
+              final changed = await showQuickCreateSheet(context);
+              if (changed == true && mounted) _loadAllData();
+            },
+          ),
         const OperatorHeaderButton(),
       ],
       slivers: [
@@ -372,7 +374,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    InitialsAvatar(name: store.retailer, size: 40),
+                    InitialsAvatar(name: store.retailer, size: 40, useBrandColor: true),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(
@@ -667,7 +669,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                               children: [
                                 for (final d in _matrixDates)
                                   _buildMatrixCell(
-                                    _shiftLookup['${_matrixStores[r].id}_$d']?.length ?? 0,
+                                    _matrixStores[r],
+                                    d,
+                                    _shiftLookup['${_matrixStores[r].id}_$d'] ?? const [],
                                     dateColWidth,
                                     t,
                                   ),
@@ -685,30 +689,125 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     );
   }
 
-  Widget _buildMatrixCell(int shiftCount, double width, AppTokens t) {
+  Widget _buildMatrixCell(
+    StoreModel store,
+    String date,
+    List<dynamic> shifts,
+    double width,
+    AppTokens t,
+  ) {
+    final shiftCount = shifts.length;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cellBg = shiftCount == 1
+        ? t.accentSoft
+        : (shiftCount == 2
+            ? t.accent.withValues(alpha: isDark ? 0.32 : 0.20)
+            : t.inkPrimary);
+    final cellFg = shiftCount >= 3 ? t.onInkPrimary : t.accent;
+
     return SizedBox(
       width: width,
       child: Center(
         child: shiftCount == 0
-            ? Text('—', style: AppText.caption.copyWith(color: t.textMuted.withOpacity(0.5)))
-            : Container(
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                decoration: BoxDecoration(
-                  color: t.accentSoft,
+            ? Text('—', style: AppText.caption.copyWith(color: t.textMuted.withValues(alpha: 0.45)))
+            : PressScale(
+                scale: 0.90,
+                child: InkWell(
                   borderRadius: BorderRadius.circular(10),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  '$shiftCount',
-                  style: AppText.mono.copyWith(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: t.accent,
+                  onTap: () {
+                    AppHaptics.tick();
+                    _showMatrixCellSheet(store, date, shifts);
+                  },
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 30),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: cellBg,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(
+                      '$shiftCount',
+                      style: AppText.mono.copyWith(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: cellFg,
+                      ),
+                    ),
                   ),
                 ),
               ),
       ),
+    );
+  }
+
+  void _showMatrixCellSheet(StoreModel store, String date, List<dynamic> shifts) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        final t = ctx.tokens;
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsetsDirectional.fromSTEB(20, 12, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    decoration: BoxDecoration(
+                      color: t.borderStrong,
+                      borderRadius: BorderRadius.circular(AppRadius.full),
+                    ),
+                  ),
+                ),
+                Text(store.storeName, style: AppText.titleLarge.copyWith(color: t.textPrimary)),
+                const SizedBox(height: 2),
+                Text(
+                  '${store.emirate} · $date · ${shifts.length} shift${shifts.length == 1 ? '' : 's'}',
+                  style: AppText.caption.copyWith(color: t.textMuted),
+                ),
+                const SizedBox(height: 14),
+                AppCard.grouped(
+                  children: [
+                    for (final raw in shifts)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                (raw is Map && raw['promoters'] is Map)
+                                    ? (raw['promoters']['name']?.toString() ?? 'Staff')
+                                    : 'Assigned staff',
+                                style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              raw is Map
+                                  ? formatShiftRange(
+                                      raw['start_time']?.toString() ?? '',
+                                      raw['end_time']?.toString() ?? '',
+                                    )
+                                  : '',
+                              style: AppText.mono.copyWith(color: t.accent),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 

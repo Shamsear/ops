@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -161,6 +162,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     setState(() => _pendingDropIds.remove(drop.id));
 
     if (success) {
+      AppHaptics.confirm();
       await _loadSupervisorData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -198,6 +200,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
     setState(() => _pendingCollectionIds.remove(col.id));
 
     if (success) {
+      AppHaptics.confirm();
       await _loadSupervisorData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -304,6 +307,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
                         label: 'On duty',
                         variant: StatusVariant.success,
                         showDot: true,
+                        livePulse: true,
                       ),
                     ],
                   ),
@@ -536,7 +540,7 @@ class _SupervisorHubScreenState extends State<SupervisorHubScreen>
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              InitialsAvatar(name: store.retailer, size: 42),
+              InitialsAvatar(name: store.retailer, size: 42, useBrandColor: true),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(

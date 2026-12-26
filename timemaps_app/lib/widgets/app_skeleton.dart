@@ -34,10 +34,10 @@ class _AppSkeletonState extends State<AppSkeleton> with SingleTickerProviderStat
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 950),
+      duration: const Duration(milliseconds: 1250),
     );
-    _animation = Tween<double>(begin: 0.45, end: 0.95).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
+    _animation = Tween<double>(begin: -1.4, end: 2.4).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeInOutSine),
     );
   }
 
@@ -47,9 +47,9 @@ class _AppSkeletonState extends State<AppSkeleton> with SingleTickerProviderStat
     final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     if (disableAnimations) {
       _controller.stop();
-      _controller.value = 0.65;
+      _controller.value = 0.5;
     } else if (!_controller.isAnimating) {
-      _controller.repeat(reverse: true);
+      _controller.repeat();
     }
   }
 
@@ -62,15 +62,35 @@ class _AppSkeletonState extends State<AppSkeleton> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final disableAnimations = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (disableAnimations) {
+      return Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: BoxDecoration(
+          color: t.surfaceSubtle.withValues(alpha: 0.72),
+          borderRadius: BorderRadius.circular(widget.borderRadius),
+        ),
+      );
+    }
     return AnimatedBuilder(
       animation: _animation,
       builder: (context, _) {
+        final pos = _animation.value;
         return Container(
           width: widget.width,
           height: widget.height,
           decoration: BoxDecoration(
-            color: t.surfaceSubtle.withOpacity(_animation.value),
             borderRadius: BorderRadius.circular(widget.borderRadius),
+            gradient: LinearGradient(
+              begin: Alignment(pos - 1.0, 0),
+              end: Alignment(pos, 0),
+              colors: [
+                t.surfaceSubtle.withValues(alpha: 0.65),
+                t.surfacePressed.withValues(alpha: 0.95),
+                t.surfaceSubtle.withValues(alpha: 0.65),
+              ],
+            ),
           ),
         );
       },

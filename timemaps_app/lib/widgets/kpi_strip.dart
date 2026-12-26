@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
+import 'animated_rolling_number.dart';
 
 class KpiStripItem {
   final String label;
@@ -110,13 +112,21 @@ class KpiStrip extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    item.value,
-                    style: AppText.display.copyWith(
-                      fontSize: 22,
-                      color: fgValue,
-                    ),
-                  ),
+                  child: num.tryParse(item.value) != null
+                      ? AnimatedRollingNumber(
+                          value: num.parse(item.value),
+                          style: AppText.display.copyWith(
+                            fontSize: 25,
+                            color: fgValue,
+                          ),
+                        )
+                      : Text(
+                          item.value,
+                          style: AppText.display.copyWith(
+                            fontSize: 24,
+                            color: fgValue,
+                          ),
+                        ),
                 ),
               ],
             ),
@@ -127,8 +137,8 @@ class KpiStrip extends StatelessWidget {
               width: 34,
               height: 34,
               decoration: BoxDecoration(
-                color: fgValue.withOpacity(0.10),
-                borderRadius: BorderRadius.circular(10),
+                color: fgValue.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
               ),
               child: Icon(item.icon, size: 18, color: fgValue),
             ),
@@ -141,8 +151,8 @@ class KpiStrip extends StatelessWidget {
       borderRadius: BorderRadius.circular(AppRadius.md),
       boxShadow: item.isSelected ? const <BoxShadow>[] : t.cardShadow,
       border: item.isSelected
-          ? Border.all(color: t.accent.withOpacity(0.35), width: 1.5)
-          : null,
+          ? Border.all(color: t.accent.withValues(alpha: 0.42), width: 1.4)
+          : Border.all(color: t.cardHairline, width: 0.8),
     );
 
     if (item.onTap == null) {
@@ -160,16 +170,22 @@ class KpiStrip extends StatelessWidget {
       button: true,
       selected: item.isSelected,
       label: '${item.label}: ${item.value}',
-      child: DecoratedBox(
-        decoration: decoration,
-        child: Material(
-          color: bg,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: item.onTap,
+      child: PressScale(
+        scale: 0.96,
+        child: DecoratedBox(
+          decoration: decoration,
+          child: Material(
+            color: bg,
             borderRadius: BorderRadius.circular(AppRadius.md),
-            child: inner,
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                AppHaptics.tick();
+                item.onTap!();
+              },
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: inner,
+            ),
           ),
         ),
       ),

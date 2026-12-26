@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'app_motion.dart';
 
 /// App-wide theme mode controller (defaults to system light/dark preference).
 final ValueNotifier<ThemeMode> appThemeMode = ValueNotifier<ThemeMode>(ThemeMode.system);
@@ -31,6 +32,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
   final Color warningSoft;
   final Color danger;
   final Color dangerSoft;
+  final Color glassTint;
+  final Color glassRimTop;
+  final Color glassRimBottom;
+  final Color auraPrimary;
+  final Color auraSecondary;
+  final Color cardHairline;
   final List<BoxShadow> cardShadow;
   final List<BoxShadow> navShadow;
 
@@ -55,11 +62,17 @@ class AppTokens extends ThemeExtension<AppTokens> {
     required this.warningSoft,
     required this.danger,
     required this.dangerSoft,
+    required this.glassTint,
+    required this.glassRimTop,
+    required this.glassRimBottom,
+    required this.auraPrimary,
+    required this.auraSecondary,
+    required this.cardHairline,
     required this.cardShadow,
     required this.navShadow,
   });
 
-  Color statusBorder(Color foreground) => foreground.withOpacity(0.16);
+  Color statusBorder(Color foreground) => foreground.withValues(alpha: 0.16);
 
   @override
   AppTokens copyWith({
@@ -83,6 +96,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
     Color? warningSoft,
     Color? danger,
     Color? dangerSoft,
+    Color? glassTint,
+    Color? glassRimTop,
+    Color? glassRimBottom,
+    Color? auraPrimary,
+    Color? auraSecondary,
+    Color? cardHairline,
     List<BoxShadow>? cardShadow,
     List<BoxShadow>? navShadow,
   }) =>
@@ -107,6 +126,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
         warningSoft: warningSoft ?? this.warningSoft,
         danger: danger ?? this.danger,
         dangerSoft: dangerSoft ?? this.dangerSoft,
+        glassTint: glassTint ?? this.glassTint,
+        glassRimTop: glassRimTop ?? this.glassRimTop,
+        glassRimBottom: glassRimBottom ?? this.glassRimBottom,
+        auraPrimary: auraPrimary ?? this.auraPrimary,
+        auraSecondary: auraSecondary ?? this.auraSecondary,
+        cardHairline: cardHairline ?? this.cardHairline,
         cardShadow: cardShadow ?? this.cardShadow,
         navShadow: navShadow ?? this.navShadow,
       );
@@ -135,6 +160,12 @@ class AppTokens extends ThemeExtension<AppTokens> {
       warningSoft: Color.lerp(warningSoft, other.warningSoft, t)!,
       danger: Color.lerp(danger, other.danger, t)!,
       dangerSoft: Color.lerp(dangerSoft, other.dangerSoft, t)!,
+      glassTint: Color.lerp(glassTint, other.glassTint, t)!,
+      glassRimTop: Color.lerp(glassRimTop, other.glassRimTop, t)!,
+      glassRimBottom: Color.lerp(glassRimBottom, other.glassRimBottom, t)!,
+      auraPrimary: Color.lerp(auraPrimary, other.auraPrimary, t)!,
+      auraSecondary: Color.lerp(auraSecondary, other.auraSecondary, t)!,
+      cardHairline: Color.lerp(cardHairline, other.cardHairline, t)!,
       cardShadow: t < 0.5 ? cardShadow : other.cardShadow,
       navShadow: t < 0.5 ? navShadow : other.navShadow,
     );
@@ -175,8 +206,50 @@ abstract final class AppColors {
   static const Color purple = Color(0xFF475569);
   static const Color purpleSoft = Color(0xFFF0F2F5);
 
-  static Color statusBorder(Color foreground) => foreground.withOpacity(0.16);
-  static (Color, Color) retailerColors(String chain) => (surfaceMuted, textSecondary);
+  static Color statusBorder(Color foreground) => foreground.withValues(alpha: 0.16);
+
+  /// Semantic brand identity tint (bgSoft, fg) for UAE retail chains.
+  static (Color, Color) retailerColors(String chain, {bool dark = false}) {
+    final c = chain.toLowerCase();
+    if (c.contains('lulu')) {
+      return dark
+          ? (const Color(0xFF063226), const Color(0xFF6EE7B7))
+          : (const Color(0xFFECFDF5), const Color(0xFF047857));
+    }
+    if (c.contains('carrefour')) {
+      return dark
+          ? (const Color(0xFF172554), const Color(0xFF93C5FD))
+          : (const Color(0xFFEFF6FF), const Color(0xFF1D4ED8));
+    }
+    if (c.contains('union')) {
+      return dark
+          ? (const Color(0xFF3F1519), const Color(0xFFFCA5A5))
+          : (const Color(0xFFFEF2F2), const Color(0xFFB91C1C));
+    }
+    if (c.contains('spinneys') || c.contains('waitrose')) {
+      return dark
+          ? (const Color(0xFF0C3132), const Color(0xFF5EEAD4))
+          : (const Color(0xFFF0FDFA), const Color(0xFF0F766E));
+    }
+    if (c.contains('nesto')) {
+      return dark
+          ? (const Color(0xFF3B2406), const Color(0xFFFCD34D))
+          : (const Color(0xFFFFFBEB), const Color(0xFFB45309));
+    }
+    if (c.contains('choithrams') || c.contains('grandiose')) {
+      return dark
+          ? (const Color(0xFF1E1B4B), const Color(0xFFA5B4FC))
+          : (const Color(0xFFEEF2FF), const Color(0xFF4338CA));
+    }
+    if (c.contains('viva') || c.contains('mark')) {
+      return dark
+          ? (const Color(0xFF2E1A38), const Color(0xFFD8B4FE))
+          : (const Color(0xFFFAF5FF), const Color(0xFF7E22CE));
+    }
+    return dark
+        ? (const Color(0xFF1E1E24), const Color(0xFFB0B0BA))
+        : (surfaceMuted, textSecondary);
+  }
 }
 
 // =============================================================================
@@ -189,19 +262,28 @@ abstract final class AppText {
 
   static const TextStyle display = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 24.0,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.5,
-    height: 1.18,
+    fontSize: 30.0,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.9,
+    height: 1.12,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+
+  static const TextStyle heroNumber = TextStyle(
+    fontFamily: sansFamily,
+    fontSize: 36.0,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -1.2,
+    height: 1.05,
     fontFeatures: [FontFeature.tabularFigures()],
   );
 
   static const TextStyle titleLarge = TextStyle(
     fontFamily: sansFamily,
-    fontSize: 20.0,
-    fontWeight: FontWeight.w700,
-    letterSpacing: -0.35,
-    height: 1.22,
+    fontSize: 22.0,
+    fontWeight: FontWeight.w800,
+    letterSpacing: -0.5,
+    height: 1.18,
   );
 
   static const TextStyle title = TextStyle(
@@ -289,7 +371,7 @@ abstract final class AppSpacing {
   static const double sectionGap = 22.0;
   static const double itemGap = 12.0;
   static const double minTouch = 48.0;
-  static const double navClearance = 84.0;
+  static const double navClearance = 104.0;
 }
 
 abstract final class AppRadius {
@@ -336,16 +418,16 @@ abstract final class AppShadows {
 
 class AppTheme {
   static const AppTokens lightTokens = AppTokens(
-    canvas: Color(0xFFF4F5F7),
+    canvas: Color(0xFFF2F4F8),
     surface: Color(0xFFFFFFFF),
-    surfaceSubtle: Color(0xFFF0F2F5),
-    surfacePressed: Color(0xFFE5E8EE),
-    borderSubtle: Color(0xFFECEEF2),
-    borderStrong: Color(0xFFD1D5DB),
-    textPrimary: Color(0xFF0F172A),
+    surfaceSubtle: Color(0xFFEEF1F6),
+    surfacePressed: Color(0xFFE3E8F0),
+    borderSubtle: Color(0xFFE6EAF1),
+    borderStrong: Color(0xFFCBD5E1),
+    textPrimary: Color(0xFF0B0F19),
     textSecondary: Color(0xFF475569),
     textMuted: Color(0xFF5A6577),
-    inkPrimary: Color(0xFF0F172A),
+    inkPrimary: Color(0xFF0B0F19),
     onInkPrimary: Color(0xFFFFFFFF),
     accent: Color(0xFF2563EB),
     onAccent: Color(0xFFFFFFFF),
@@ -356,15 +438,21 @@ class AppTheme {
     warningSoft: Color(0xFFFFFBEB),
     danger: Color(0xFFB91C1C),
     dangerSoft: Color(0xFFFEF2F2),
+    glassTint: Color(0xB8FFFFFF),
+    glassRimTop: Color(0xCCFFFFFF),
+    glassRimBottom: Color(0x280F172A),
+    auraPrimary: Color(0x1F2563EB),
+    auraSecondary: Color(0x14059669),
+    cardHairline: Color(0x0A0F172A),
     cardShadow: AppShadows.card,
     navShadow: AppShadows.raised,
   );
 
   static const AppTokens darkTokens = AppTokens(
     canvas: Color(0xFF09090B),
-    surface: Color(0xFF141418),
-    surfaceSubtle: Color(0xFF1E1E24),
-    surfacePressed: Color(0xFF27272F),
+    surface: Color(0xFF131317),
+    surfaceSubtle: Color(0xFF1B1B21),
+    surfacePressed: Color(0xFF26262E),
     borderSubtle: Color(0xFF23232A),
     borderStrong: Color(0xFF3F3F4A),
     textPrimary: Color(0xFFF4F4F5),
@@ -381,8 +469,20 @@ class AppTheme {
     warningSoft: Color(0xFF2E1F05),
     danger: Color(0xFFFCA5A5),
     dangerSoft: Color(0xFF331111),
+    glassTint: Color(0xA616161C),
+    glassRimTop: Color(0x38FFFFFF),
+    glassRimBottom: Color(0x10FFFFFF),
+    auraPrimary: Color(0x2E2563EB),
+    auraSecondary: Color(0x1A06B6D4),
+    cardHairline: Color(0x14FFFFFF),
     cardShadow: <BoxShadow>[],
-    navShadow: <BoxShadow>[],
+    navShadow: <BoxShadow>[
+      BoxShadow(
+        color: Color(0x66000000),
+        blurRadius: 28,
+        offset: Offset(0, 10),
+      ),
+    ],
   );
 
   static ThemeData get lightTheme => _buildTheme(Brightness.light, lightTokens);
@@ -422,9 +522,9 @@ class AppTheme {
       splashFactory: InkRipple.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: ZoomPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.android: FluidPageTransitionsBuilder(),
+          TargetPlatform.iOS: FluidPageTransitionsBuilder(),
+          TargetPlatform.macOS: FluidPageTransitionsBuilder(),
         },
       ),
       textTheme: TextTheme(
@@ -440,7 +540,7 @@ class AppTheme {
       ),
       textSelectionTheme: TextSelectionThemeData(
         cursorColor: t.accent,
-        selectionColor: t.accent.withOpacity(0.18),
+        selectionColor: t.accent.withValues(alpha: 0.18),
         selectionHandleColor: t.accent,
       ),
       appBarTheme: AppBarTheme(
@@ -453,7 +553,7 @@ class AppTheme {
         titleTextStyle: AppText.titleLarge.copyWith(color: t.textPrimary),
         iconTheme: IconThemeData(color: t.textPrimary, size: 22),
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: t.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -502,7 +602,7 @@ class AppTheme {
         ),
         unselectedLabelTextStyle: AppText.caption.copyWith(color: t.textMuted),
       ),
-      tabBarTheme: TabBarTheme(
+      tabBarTheme: TabBarThemeData(
         labelColor: t.textPrimary,
         unselectedLabelColor: t.textMuted,
         labelStyle: AppText.label.copyWith(fontSize: 13.5),
@@ -526,12 +626,12 @@ class AppTheme {
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
-        modalBarrierColor: Colors.black.withOpacity(isDark ? 0.65 : 0.30),
+        modalBarrierColor: Colors.black.withValues(alpha: isDark ? 0.65 : 0.30),
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.lg)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: t.surface,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(

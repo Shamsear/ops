@@ -9,7 +9,9 @@ double _channel(int v) {
 }
 
 double _luminance(Color c) =>
-    0.2126 * _channel(c.red) + 0.7152 * _channel(c.green) + 0.0722 * _channel(c.blue);
+    0.2126 * _channel((c.r * 255.0).round().clamp(0, 255)) +
+    0.7152 * _channel((c.g * 255.0).round().clamp(0, 255)) +
+    0.0722 * _channel((c.b * 255.0).round().clamp(0, 255));
 
 double _contrast(Color a, Color b) {
   final la = _luminance(a);

@@ -8,6 +8,7 @@ import '../screens/create_schedule_page.dart';
 import '../screens/create_store_page.dart';
 import '../screens/operations_menu_page.dart';
 import '../screens/promoter_audit_page.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import 'app_card.dart';
 
@@ -69,70 +70,76 @@ class _QuickCreateSheet extends StatelessWidget {
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            _SheetGroupLabel(text: 'Dispatch & roster'),
-            const SizedBox(height: 6),
-            _SheetActionTile(
-              icon: Icons.event_available_rounded,
-              color: t.accent,
-              title: 'Batch shift scheduler',
-              subtitle: 'Assign multi-day shifts to a store',
-              onTap: () => _open(context, const CreateSchedulePage()),
-            ),
-            _SheetActionTile(
-              icon: Icons.local_shipping_rounded,
-              color: t.warning,
-              title: 'Morning drop-off',
-              subtitle: 'Send stands, rollups, and stock',
-              onTap: () => _open(context, const CreateDropPage()),
-            ),
-            _SheetActionTile(
-              icon: Icons.repeat_rounded,
-              color: t.accent,
-              title: 'Return collection',
-              subtitle: 'Schedule teardown and pickup',
-              onTap: () => _open(context, const CreateCollectionPage()),
-            ),
             const SizedBox(height: 14),
-            _SheetGroupLabel(text: 'Access & quality'),
-            const SizedBox(height: 6),
-            _SheetActionTile(
-              icon: Icons.badge_rounded,
-              color: t.success,
-              title: 'Store badge pass',
-              subtitle: 'Submit security clearance application',
-              onTap: () => _open(context, const CreateBadgePage()),
-            ),
-            _SheetActionTile(
-              icon: Icons.star_rounded,
-              color: t.warning,
-              title: 'Promoter audit',
-              subtitle: 'Score grooming, pitch, and stand hygiene',
-              onTap: () => _open(context, const PromoterAuditPage()),
-            ),
-            const SizedBox(height: 14),
-            _SheetGroupLabel(text: 'Master data'),
-            const SizedBox(height: 6),
-            _SheetActionTile(
-              icon: Icons.campaign_rounded,
-              color: t.accent,
-              title: 'New campaign',
-              subtitle: 'Add a client activation roadshow',
-              onTap: () => _open(context, const CreateProjectPage()),
-            ),
-            _SheetActionTile(
-              icon: Icons.storefront_rounded,
-              color: t.success,
-              title: 'New store',
-              subtitle: 'Register a hypermarket branch',
-              onTap: () => _open(context, const CreateStorePage()),
-            ),
-            _SheetActionTile(
-              icon: Icons.person_add_rounded,
-              color: t.textPrimary,
-              title: 'Register promoter',
-              subtitle: 'Add field staff to the roster',
-              onTap: () => _open(context, const CreatePromoterPage()),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+                final actions = [
+                  (Icons.event_available_rounded, t.accent, 'Batch shifts', 'Multi-day store roster', const CreateSchedulePage()),
+                  (Icons.local_shipping_rounded, t.warning, 'Morning drop', 'Stands, rollups & stock', const CreateDropPage()),
+                  (Icons.repeat_rounded, t.accent, 'Collection', 'Teardown & return', const CreateCollectionPage()),
+                  (Icons.badge_rounded, t.success, 'Badge pass', 'Security gate permit', const CreateBadgePage()),
+                  (Icons.star_rounded, t.warning, 'Promoter audit', 'Grooming & pitch score', const PromoterAuditPage()),
+                  (Icons.campaign_rounded, t.accent, 'New campaign', 'Brand activation', const CreateProjectPage()),
+                  (Icons.storefront_rounded, t.success, 'New store', 'Register UAE branch', const CreateStorePage()),
+                  (Icons.person_add_rounded, t.textPrimary, 'New promoter', 'Add field staff', const CreatePromoterPage()),
+                ];
+
+                if (constraints.maxWidth < 310 || textScale >= 1.35) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final a in actions) ...[
+                        _SheetActionTile(
+                          icon: a.$1,
+                          color: a.$2,
+                          title: a.$3,
+                          subtitle: a.$4,
+                          onTap: () => _open(context, a.$5),
+                        ),
+                      ],
+                    ],
+                  );
+                }
+
+                final rows = <Widget>[];
+                for (int i = 0; i < actions.length; i += 2) {
+                  if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
+                  final left = actions[i];
+                  final right = i + 1 < actions.length ? actions[i + 1] : null;
+                  rows.add(
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _BentoSheetCard(
+                              icon: left.$1,
+                              color: left.$2,
+                              title: left.$3,
+                              subtitle: left.$4,
+                              onTap: () => _open(context, left.$5),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: right != null
+                                ? _BentoSheetCard(
+                                    icon: right.$1,
+                                    color: right.$2,
+                                    title: right.$3,
+                                    subtitle: right.$4,
+                                    onTap: () => _open(context, right.$5),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
+              },
             ),
           ],
         ),
@@ -141,16 +148,70 @@ class _QuickCreateSheet extends StatelessWidget {
   }
 }
 
-class _SheetGroupLabel extends StatelessWidget {
-  final String text;
-  const _SheetGroupLabel({required this.text});
+class _BentoSheetCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _BentoSheetCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 6),
-      child: Text(text, style: AppText.label.copyWith(color: t.textMuted)),
+    return PressScale(
+      scale: 0.96,
+      child: Material(
+        color: t.surfaceSubtle,
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () {
+            AppHaptics.light();
+            onTap();
+          },
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: t.cardHairline, width: 0.8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                IconBox(icon: icon, color: color, size: 38, iconSize: 19),
+                const SizedBox(height: 12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppText.caption.copyWith(color: t.textMuted, fontSize: 11.5),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

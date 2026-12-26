@@ -19,6 +19,7 @@ class StatusBadge extends StatelessWidget {
   final double fontSize;
   final EdgeInsetsGeometry padding;
   final double? maxWidth;
+  final bool livePulse;
 
   const StatusBadge({
     super.key,
@@ -29,6 +30,7 @@ class StatusBadge extends StatelessWidget {
     this.fontSize = 11.5,
     this.padding = const EdgeInsetsDirectional.symmetric(horizontal: 10.0, vertical: 4.0),
     this.maxWidth,
+    this.livePulse = false,
   });
 
   static String formatStatusLabel(String raw) {
@@ -177,11 +179,20 @@ class StatusBadge extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (showDot) ...[
-            Container(
-              width: 6.0,
-              height: 6.0,
-              decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
-            ),
+            if (livePulse)
+              _PulsingDot(color: fg)
+            else
+              Container(
+                width: 6.0,
+                height: 6.0,
+                decoration: BoxDecoration(
+                  color: fg,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(color: fg.withValues(alpha: 0.40), blurRadius: 5),
+                  ],
+                ),
+              ),
             const SizedBox(width: 6),
           ],
           if (icon != null) ...[
@@ -214,5 +225,81 @@ class StatusBadge extends StatelessWidget {
       );
     }
     return badge;
+  }
+}
+
+class _PulsingDot extends StatefulWidget {
+  final Color color;
+  const _PulsingDot({required this.color});
+
+  @override
+  State<_PulsingDot> createState() => _PulsingDotState();
+}
+
+class _PulsingDotState extends State<_PulsingDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) {
+      _controller.stop();
+      _controller.value = 0.0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 8.0,
+      height: 8.0,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Transform.scale(
+                scale: 1.0 + t * 1.4,
+                child: Container(
+                  width: 6.0,
+                  height: 6.0,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: widget.color.withValues(alpha: (1.0 - t) * 0.45),
+                  ),
+                ),
+              ),
+              Container(
+                width: 6.0,
+                height: 6.0,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 }

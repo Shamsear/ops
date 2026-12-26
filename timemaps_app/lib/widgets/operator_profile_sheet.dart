@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../screens/login_screen.dart';
 import '../services/api_service.dart';
 import '../services/notification_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'app_button.dart';
@@ -145,6 +146,40 @@ void showOperatorProfileSheet(BuildContext context) {
                 },
               ),
               const SizedBox(height: 18),
+              ValueListenableBuilder<bool>(
+                valueListenable: appHapticsEnabled,
+                builder: (context, enabled, _) {
+                  return Row(
+                    children: [
+                      Icon(Icons.vibration_rounded, size: 19, color: t.textSecondary),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tactile haptics',
+                              style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                            ),
+                            Text(
+                              'Subtle feedback on tabs, sliders & ratings',
+                              style: AppText.caption.copyWith(color: t.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch.adaptive(
+                        value: enabled,
+                        onChanged: (v) {
+                          appHapticsEnabled.value = v;
+                          if (v) AppHaptics.tick();
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
               const _NotificationsPreferenceRow(),
               const SizedBox(height: 22),
               AppButton.secondary(

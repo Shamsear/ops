@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 
 /// Modern borderless button with smooth 12px radius, soft tonal variants,
@@ -129,7 +130,7 @@ class AppButton extends StatelessWidget {
           Icon(icon, size: iconSize, color: fg),
           SizedBox(width: iconGap),
         ],
-        autoWidth ? labelWidget : Flexible(child: labelWidget),
+        Flexible(child: labelWidget),
       ],
     );
 
@@ -137,18 +138,28 @@ class AppButton extends StatelessWidget {
         ? null
         : (width ?? (variant == AppButtonVariant.text ? null : double.infinity));
 
-    final visual = Material(
-      color: bg,
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      child: InkWell(
-        onTap: loading ? null : onPressed,
+    final isEnabled = !loading && onPressed != null;
+
+    final visual = PressScale(
+      enabled: isEnabled,
+      child: Material(
+        color: bg,
         borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: Container(
-          width: effectiveWidth,
-          constraints: BoxConstraints(minHeight: height),
-          padding: effectivePadding,
-          alignment: autoWidth ? null : Alignment.center,
-          child: content,
+        child: InkWell(
+          onTap: isEnabled
+              ? () {
+                  AppHaptics.light();
+                  onPressed!();
+                }
+              : null,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: Container(
+            width: effectiveWidth,
+            constraints: BoxConstraints(minHeight: height),
+            padding: effectivePadding,
+            alignment: autoWidth ? null : Alignment.center,
+            child: content,
+          ),
         ),
       ),
     );

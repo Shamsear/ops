@@ -7,6 +7,7 @@ class InitialsAvatar extends StatelessWidget {
   final double size;
   final Color? foregroundColor;
   final Color? backgroundColor;
+  final bool useBrandColor;
 
   const InitialsAvatar({
     super.key,
@@ -14,6 +15,7 @@ class InitialsAvatar extends StatelessWidget {
     this.size = 38.0,
     this.foregroundColor,
     this.backgroundColor,
+    this.useBrandColor = false,
   });
 
   String get _initials {
@@ -26,8 +28,10 @@ class InitialsAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final bg = backgroundColor ?? t.accentSoft;
-    final fg = foregroundColor ?? t.accent;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final brand = useBrandColor ? AppColors.retailerColors(name, dark: isDark) : null;
+    final bg = backgroundColor ?? brand?.$1 ?? t.accentSoft;
+    final fg = foregroundColor ?? brand?.$2 ?? t.accent;
     final fontSize = (size * 0.36).clamp(11.5, 18.0);
 
     return Container(
@@ -35,7 +39,11 @@ class InitialsAvatar extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(size * 0.32),
+        borderRadius: BorderRadius.circular(size * 0.34),
+        border: Border.all(
+          color: fg.withValues(alpha: isDark ? 0.22 : 0.14),
+          width: 0.8,
+        ),
       ),
       child: Center(
         child: Text(

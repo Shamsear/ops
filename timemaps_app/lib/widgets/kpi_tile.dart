@@ -50,14 +50,14 @@ class KpiTile extends StatelessWidget {
         padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
         color: isSelected ? t.accentSoft : t.surface,
         isFlat: isSelected,
-        border: isSelected ? BorderSide(color: t.accent.withOpacity(0.35), width: 1.5) : null,
+        border: isSelected ? BorderSide(color: t.accent.withValues(alpha: 0.35), width: 1.5) : null,
         child: Row(
           children: [
             Container(
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: (isSelected ? t.accent : fgIcon).withOpacity(0.10),
+                color: (isSelected ? t.accent : fgIcon).withValues(alpha: 0.10),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(icon, size: 18, color: isSelected ? t.accent : fgIcon),
@@ -105,7 +105,7 @@ class KpiTile extends StatelessWidget {
       padding: const EdgeInsetsDirectional.symmetric(horizontal: 14, vertical: 12),
       color: isSelected ? t.accentSoft : t.surface,
       isFlat: isSelected,
-      border: isSelected ? BorderSide(color: t.accent.withOpacity(0.35), width: 1.5) : null,
+      border: isSelected ? BorderSide(color: t.accent.withValues(alpha: 0.35), width: 1.5) : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -117,7 +117,7 @@ class KpiTile extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: (isSelected ? t.accent : fgIcon).withOpacity(0.10),
+                  color: (isSelected ? t.accent : fgIcon).withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Icon(icon, size: 16, color: isSelected ? t.accent : fgIcon),

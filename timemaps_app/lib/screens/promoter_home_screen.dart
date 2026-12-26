@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../models/models.dart';
 import '../services/api_service.dart';
+import '../theme/app_motion.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
@@ -274,13 +275,40 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
         ),
       ],
       floatingBottom: hasShift
-          ? StickyActionBar(
-              summaryText: _isShiftActive
-                  ? 'Active since ${_shiftStartTime != null ? DateFormat("HH:mm").format(_shiftStartTime!) : "now"} at ${_assignedStore!.storeName}'
-                  : 'Ready at ${_assignedStore!.storeName}',
-              primaryLabel: _isShiftActive ? 'End shift' : 'Start shift',
-              primaryIcon: _isShiftActive ? Icons.stop_rounded : Icons.play_arrow_rounded,
-              onPrimaryPressed: _toggleShift,
+          ? LiquidGlassSurface(
+              borderRadius: 0,
+              blurSigma: 22,
+              refractStrength: 0,
+              useShader: false,
+              padding: EdgeInsetsDirectional.fromSTEB(
+                AppSpacing.screenH,
+                AppSpacing.md,
+                AppSpacing.screenH,
+                AppSpacing.md + MediaQuery.viewPaddingOf(context).bottom,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    _isShiftActive
+                        ? 'Active since ${_shiftStartTime != null ? DateFormat("HH:mm").format(_shiftStartTime!) : "now"} at ${_assignedStore!.storeName}'
+                        : 'Slide to clock in at ${_assignedStore!.storeName}',
+                    style: AppText.caption.copyWith(color: t.textSecondary),
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 10),
+                  SlideToConfirm(
+                    label: _isShiftActive ? 'Slide to end shift' : 'Slide to start shift',
+                    icon: _isShiftActive ? Icons.stop_rounded : Icons.play_arrow_rounded,
+                    accentColor: _isShiftActive ? t.danger : t.success,
+                    onAccentColor: Colors.white,
+                    onConfirmed: _toggleShift,
+                  ),
+                ],
+              ),
             )
           : null,
       body: _isLoading
@@ -301,37 +329,53 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                       children: [
                         AppCard(
                           padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  StatusBadge(
-                                    label: _isShiftActive ? 'On duty' : 'Not started',
-                                    variant: _isShiftActive
-                                        ? StatusVariant.success
-                                        : StatusVariant.warning,
-                                    showDot: true,
-                                  ),
-                                  if (_shiftStartTime != null && _isShiftActive)
-                                    Text(
-                                      'Started ${DateFormat("HH:mm").format(_shiftStartTime!)}',
-                                      style: AppText.mono.copyWith(color: t.textMuted),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    StatusBadge(
+                                      label: _isShiftActive ? 'On duty' : 'Not started',
+                                      variant: _isShiftActive
+                                          ? StatusVariant.success
+                                          : StatusVariant.warning,
+                                      showDot: true,
+                                      livePulse: _isShiftActive,
                                     ),
-                                ],
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      _isShiftActive ? 'Shift in progress' : greeting,
+                                      style: AppText.display.copyWith(fontSize: 25, color: t.textPrimary),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _isShiftActive
+                                          ? (_shiftStartTime != null
+                                              ? 'Started ${DateFormat("HH:mm").format(_shiftStartTime!)} · ${_assignedStore!.storeName}'
+                                              : 'Working at ${_assignedStore!.storeName}.')
+                                          : 'Review your store and shift times below before clocking in.',
+                                      style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                                    ),
+                                  ],
+                                ),
                               ),
-                              const SizedBox(height: 14),
-                              Text(
-                                _isShiftActive ? 'Shift in progress' : greeting,
-                                style: AppText.display.copyWith(color: t.textPrimary),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                _isShiftActive
-                                    ? 'Working at ${_assignedStore!.storeName}.'
-                                    : 'Review your store and shift times below before clocking in.',
-                                style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                              const SizedBox(width: 14),
+                              ProgressRing(
+                                progress: _checklist.where((c) => c).length / _checklist.length,
+                                size: 64,
+                                strokeWidth: 6,
+                                color: _isShiftActive ? t.success : t.accent,
+                                trackColor: t.surfaceSubtle,
+                                center: AnimatedRollingNumber(
+                                  value: _checklist.where((c) => c).length,
+                                  suffix: '/${_checklist.length}',
+                                  style: AppText.label.copyWith(
+                                    color: t.textPrimary,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -442,12 +486,24 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                           ),
                         ),
                         const SizedBox(height: 18),
-                        const SectionHeader(title: 'Daily checklist', bottomGap: 8),
+                        SectionHeader(
+                          title: 'Daily checklist',
+                          bottomGap: 8,
+                          trailing: StatusBadge(
+                            label: '${_checklist.where((c) => c).length}/${_checklist.length} ready',
+                            variant: _checklist.every((c) => c)
+                                ? StatusVariant.success
+                                : StatusVariant.info,
+                          ),
+                        ),
                         AppCard.grouped(
                           children: [
                             for (int i = 0; i < _checklistLabels.length; i++)
                               InkWell(
-                                onTap: () => setState(() => _checklist[i] = !_checklist[i]),
+                                onTap: () {
+                                  AppHaptics.tick();
+                                  setState(() => _checklist[i] = !_checklist[i]);
+                                },
                                 child: Container(
                                   constraints: const BoxConstraints(minHeight: AppSpacing.minTouch),
                                   padding: const EdgeInsetsDirectional.symmetric(
@@ -456,12 +512,20 @@ class _PromoterHomeScreenState extends State<PromoterHomeScreen> {
                                   ),
                                   child: Row(
                                     children: [
-                                      Icon(
-                                        _checklist[i]
-                                            ? Icons.check_circle_rounded
-                                            : Icons.radio_button_unchecked_rounded,
-                                        size: 22,
-                                        color: _checklist[i] ? t.success : t.textMuted,
+                                      AnimatedSwitcher(
+                                        duration: AppMotion.duration(context, AppMotion.quick),
+                                        transitionBuilder: (child, anim) => ScaleTransition(
+                                          scale: Tween<double>(begin: 0.7, end: 1.0).animate(anim),
+                                          child: FadeTransition(opacity: anim, child: child),
+                                        ),
+                                        child: Icon(
+                                          _checklist[i]
+                                              ? Icons.check_circle_rounded
+                                              : Icons.radio_button_unchecked_rounded,
+                                          key: ValueKey<bool>(_checklist[i]),
+                                          size: 22,
+                                          color: _checklist[i] ? t.success : t.textMuted,
+                                        ),
                                       ),
                                       const SizedBox(width: 12),
                                       Expanded(

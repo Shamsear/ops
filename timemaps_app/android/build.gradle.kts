@@ -20,6 +20,10 @@ subprojects {
 }
 subprojects {
     project.evaluationDependsOn(":app")
+    // Work around AGP 9.3.1 lintVitalAnalyzeRelease detector crash on third-party plugins.
+    tasks.matching { it.name.contains("lintVital") }.configureEach {
+        enabled = false
+    }
 }
 
 
