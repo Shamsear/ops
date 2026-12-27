@@ -9,12 +9,31 @@ import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/widgets.dart';
 import 'create_project_page.dart';
+import 'create_schedule_page.dart';
 
 enum _CalendarGranularity { day, week, month }
 
+class ProjectFocusRequest {
+  final int projectId;
+  final bool openDetails;
+  final int seq;
+
+  const ProjectFocusRequest({
+    required this.projectId,
+    this.openDetails = false,
+    required this.seq,
+  });
+}
+
 class TimeMapCalendarScreen extends StatefulWidget {
   final bool isEmbedded;
-  const TimeMapCalendarScreen({super.key, this.isEmbedded = false});
+  final ValueNotifier<ProjectFocusRequest?>? focusProjectRequest;
+
+  const TimeMapCalendarScreen({
+    super.key,
+    this.isEmbedded = false,
+    this.focusProjectRequest,
+  });
 
   @override
   State<TimeMapCalendarScreen> createState() => _TimeMapCalendarScreenState();
@@ -55,6 +74,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   String _selectedChain = 'All';
   int _selectedProjectId = 0; // 0 = All projects
   _CalendarGranularity _granularity = _CalendarGranularity.day;
+  bool _showNamesInMatrix = false;
+  int? _pendingOpenDetailsProjectId;
   List<String> _chains = ['All'];
   Map<String, int> _matrixCampaignCounts = {};
   List<_ProjectOption> _projectOptions = [];
@@ -72,16 +93,40 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     ApiService.schedulesVersion.addListener(_onSchedulesChanged);
     ApiService.storesVersion.addListener(_onStoresChanged);
     ApiService.masterDataVersion.addListener(_onMasterDataChanged);
+    widget.focusProjectRequest?.addListener(_onFocusProjectRequested);
     _loadAllData();
+    if (widget.focusProjectRequest?.value != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onFocusProjectRequested();
+      });
+    }
   }
 
   @override
   void dispose() {
+    widget.focusProjectRequest?.removeListener(_onFocusProjectRequested);
     ApiService.schedulesVersion.removeListener(_onSchedulesChanged);
     ApiService.storesVersion.removeListener(_onStoresChanged);
     ApiService.masterDataVersion.removeListener(_onMasterDataChanged);
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _onFocusProjectRequested() {
+    final req = widget.focusProjectRequest?.value;
+    if (req == null || !mounted) return;
+    setState(() {
+      _selectedProjectId = req.projectId;
+      _tabController.index = 1; // Switch straight to Matrix view
+    });
+    if (!req.openDetails) return;
+    if (_isLoading) {
+      _pendingOpenDetailsProjectId = req.projectId;
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _showProjectDetailsSheet(req.projectId);
+      });
+    }
   }
 
   void _onSchedulesChanged() {
@@ -112,7 +157,16 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         _loadTimelineData(),
         _loadMatrixData(),
       ]);
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        final pendingId = _pendingOpenDetailsProjectId;
+        if (pendingId != null) {
+          _pendingOpenDetailsProjectId = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _showProjectDetailsSheet(pendingId);
+          });
+        }
+      }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -261,7 +315,16 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     });
     try {
       await _loadMatrixData();
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        final pendingId = _pendingOpenDetailsProjectId;
+        if (pendingId != null) {
+          _pendingOpenDetailsProjectId = null;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _showProjectDetailsSheet(pendingId);
+          });
+        }
+      }
     } on ApiException catch (e) {
       if (mounted) {
         setState(() {
@@ -762,14 +825,19 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final matching = _matrixShifts.where((s) {
       return ((s['project_id'] as num?)?.toInt() ?? 0) == projectId;
     }).toList();
-    if (matching.isEmpty && fallbackName.isEmpty) return null;
+    final knownProj = _allProjects.where((p) => p.id == projectId).firstOrNull;
+    if (matching.isEmpty && fallbackName.isEmpty && knownProj == null) return null;
 
-    String name = fallbackName.isNotEmpty ? fallbackName : 'Campaign #$projectId';
-    String clientName = '';
-    String status = 'ACTIVE';
-    String? projectStartDate;
-    String? projectEndDate;
-    List<String> activeDates = const [];
+    String name = knownProj?.name.trim().isNotEmpty == true
+        ? knownProj!.name.trim()
+        : (fallbackName.isNotEmpty ? fallbackName : 'Campaign #$projectId');
+    String clientName = knownProj?.clientName.trim() ?? '';
+    String status = knownProj?.status.trim().isNotEmpty == true
+        ? knownProj!.status.trim()
+        : 'ACTIVE';
+    String? projectStartDate = knownProj?.startDate;
+    String? projectEndDate = knownProj?.endDate;
+    List<String> activeDates = knownProj?.activeDates ?? const [];
     double totalHours = 0;
     final dateSet = <String>{};
     final promoterMap = <String, _PromoterWorkSummary>{};
@@ -806,6 +874,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       final dStr = dRaw.contains('T') ? dRaw.split('T').first : dRaw;
       if (dStr.isNotEmpty) dateSet.add(dStr);
 
+      final startStr = raw['start_time']?.toString() ?? '';
+      final endStr = raw['end_time']?.toString() ?? '';
+      final timeRange = (startStr.isNotEmpty || endStr.isNotEmpty)
+          ? formatShiftRange(startStr, endStr)
+          : '';
+
       final storeId = (raw['store_id'] as num?)?.toInt() ?? 0;
       final store = _allStoresById[storeId];
       final storeName = store?.storeName ?? 'Store #$storeId';
@@ -825,7 +899,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       ps.shiftCount++;
       ps.totalHours += hours;
       ps.storeNames.add(storeName);
+      final pSlot = ps.byStore.putIfAbsent(
+        '$storeId',
+        () => _SlotAssignment(label: storeName, shiftTime: timeRange),
+      );
+      if (pSlot.shiftTime.isEmpty && timeRange.isNotEmpty) pSlot.shiftTime = timeRange;
       if (dStr.isNotEmpty) {
+        pSlot.dates.add(dStr);
         if (ps.firstDate == null || dStr.compareTo(ps.firstDate!) < 0) ps.firstDate = dStr;
         if (ps.lastDate == null || dStr.compareTo(ps.lastDate!) > 0) ps.lastDate = dStr;
       }
@@ -841,7 +921,14 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       );
       ss.shiftCount++;
       ss.totalHours += hours;
+      final sSlot = ss.byPromoter.putIfAbsent(
+        promKey,
+        () => _SlotAssignment(label: promName, shiftTime: timeRange),
+      );
+      if (sSlot.shiftTime.isEmpty && timeRange.isNotEmpty) sSlot.shiftTime = timeRange;
       if (dStr.isNotEmpty) {
+        ss.dates.add(dStr);
+        sSlot.dates.add(dStr);
         if (ss.firstDate == null || dStr.compareTo(ss.firstDate!) < 0) ss.firstDate = dStr;
         if (ss.lastDate == null || dStr.compareTo(ss.lastDate!) > 0) ss.lastDate = dStr;
       }
@@ -863,8 +950,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       projectEndDate: projectEndDate,
       shiftCount: matching.length,
       totalHours: totalHours,
-      firstDate: sortedDates.isNotEmpty ? sortedDates.first : null,
-      lastDate: sortedDates.isNotEmpty ? sortedDates.last : null,
+      firstDate: sortedDates.isNotEmpty ? sortedDates.first : projectStartDate,
+      lastDate: sortedDates.isNotEmpty ? sortedDates.last : projectEndDate,
       promoters: promoters,
       stores: stores,
     );
@@ -1103,11 +1190,17 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final screenW = MediaQuery.sizeOf(context).width;
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final double storeColWidth = screenW < 360 ? 128.0 : 164.0;
-    final double baseColWidth = switch (_granularity) {
-      _CalendarGranularity.day => textScale > 1.2 ? 90.0 : 74.0,
-      _CalendarGranularity.week => textScale > 1.2 ? 116.0 : 98.0,
-      _CalendarGranularity.month => textScale > 1.2 ? 102.0 : 88.0,
-    };
+    final double baseColWidth = _showNamesInMatrix
+        ? switch (_granularity) {
+            _CalendarGranularity.day => textScale > 1.2 ? 128.0 : 112.0,
+            _CalendarGranularity.week => textScale > 1.2 ? 132.0 : 114.0,
+            _CalendarGranularity.month => textScale > 1.2 ? 124.0 : 108.0,
+          }
+        : switch (_granularity) {
+            _CalendarGranularity.day => textScale > 1.2 ? 90.0 : 74.0,
+            _CalendarGranularity.week => textScale > 1.2 ? 116.0 : 98.0,
+            _CalendarGranularity.month => textScale > 1.2 ? 102.0 : 88.0,
+          };
     final double headerHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 56.0 : 0.0);
     final double rowHeight = 56.0 + (textScale > 1.0 ? (textScale - 1.0) * 52.0 : 0.0);
 
@@ -1196,6 +1289,25 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         ),
         const SizedBox(height: 10),
         _buildGranularitySelector(t),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Cells:', style: AppText.caption.copyWith(color: t.textMuted)),
+            FilterPill(
+              label: 'Counts',
+              isSelected: !_showNamesInMatrix,
+              onTap: () => setState(() => _showNamesInMatrix = false),
+            ),
+            FilterPill(
+              label: 'Names',
+              isSelected: _showNamesInMatrix,
+              onTap: () => setState(() => _showNamesInMatrix = true),
+            ),
+          ],
+        ),
         if (selectedSummary != null) ...[
           const SizedBox(height: 12),
           _buildProjectSummaryBanner(selectedSummary, t),
@@ -1203,10 +1315,32 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         const SizedBox(height: 12),
 
         if (displayStores.isEmpty || buckets.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.grid_off_outlined,
-            title: 'No matrix data for filter',
-            description: 'Try clearing the project, chain, or emirate filter.',
+            title: selectedSummary != null && selectedSummary.shiftCount == 0
+                ? 'No shifts scheduled yet'
+                : 'No matrix data for filter',
+            description: selectedSummary != null && selectedSummary.shiftCount == 0
+                ? 'Schedule shifts for "${selectedSummary.name}" to see promoters by store and day.'
+                : 'Try clearing the project, chain, or emirate filter.',
+            actionLabel: selectedSummary != null && selectedSummary.shiftCount == 0
+                ? 'Schedule shifts'
+                : null,
+            onAction: selectedSummary != null && selectedSummary.shiftCount == 0
+                ? () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => CreateSchedulePage(
+                          preselectedProjectId: selectedSummary.id,
+                          preselectedDates: selectedSummary.activeDates.isNotEmpty
+                              ? Set<String>.from(selectedSummary.activeDates)
+                              : null,
+                        ),
+                      ),
+                    );
+                  }
+                : null,
           )
         else
           Container(
@@ -1382,6 +1516,28 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
             : t.inkPrimary);
     final cellFg = shiftCount >= highThreshold ? t.onInkPrimary : t.accent;
 
+    String cellLabel = '$shiftCount';
+    if (_showNamesInMatrix && shiftCount > 0) {
+      final uniqueNames = <String>[];
+      final seen = <String>{};
+      for (final raw in shifts) {
+        final rawName = (raw is Map && raw['promoters'] is Map)
+            ? (raw['promoters']['name']?.toString().trim() ?? '')
+            : '';
+        final display = _shortPromoterName(rawName.isEmpty ? 'Staff' : rawName);
+        if (seen.add(display.toLowerCase())) uniqueNames.add(display);
+      }
+      if (_granularity == _CalendarGranularity.day) {
+        cellLabel = uniqueNames.length == 1
+            ? uniqueNames.first
+            : '${uniqueNames.first} +${uniqueNames.length - 1}';
+      } else {
+        cellLabel = uniqueNames.length == 1
+            ? '${uniqueNames.first} · $shiftCount'
+            : '${uniqueNames.length}p · $shiftCount';
+      }
+    }
+
     return SizedBox(
       width: width,
       child: Center(
@@ -1396,8 +1552,11 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     _showMatrixCellSheet(store, bucket, shifts);
                   },
                   child: Container(
-                    width: (width - 14).clamp(40.0, 62.0),
+                    width: _showNamesInMatrix
+                        ? (width - 10).clamp(64.0, 120.0)
+                        : (width - 14).clamp(40.0, 62.0),
                     height: 36,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
                       color: cellBg,
                       borderRadius: BorderRadius.circular(10),
@@ -1410,9 +1569,11 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      '$shiftCount',
+                      cellLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: AppText.mono.copyWith(
-                        fontSize: 12.5,
+                        fontSize: _showNamesInMatrix ? 11.5 : 12.5,
                         fontWeight: FontWeight.w700,
                         color: cellFg,
                       ),
@@ -1422,6 +1583,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
               ),
       ),
     );
+  }
+
+  String _shortPromoterName(String full) {
+    final parts = full.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return 'Staff';
+    if (parts.length == 1) return parts.first;
+    return '${parts.first} ${parts.last[0].toUpperCase()}.';
   }
 
   void _showMatrixCellSheet(StoreModel store, _CalendarBucket bucket, List<dynamic> shifts) {
@@ -1771,10 +1939,23 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                                           ],
                                         ],
                                       ),
-                                      if (p.storeNames.isNotEmpty) ...[
+                                      if (p.byStore.isNotEmpty) ...[
                                         const SizedBox(height: 8),
-                                        _ExpandableStoreList(
-                                          stores: p.storeNames.toList()..sort(),
+                                        _ExpandableAssignmentList(
+                                          nounSingular: 'store',
+                                          nounPlural: 'stores',
+                                          items: [
+                                            for (final slot in (p.byStore.values.toList()
+                                              ..sort((a, b) => b.dates.length.compareTo(a.dates.length))))
+                                              _AssignmentDisplayItem(
+                                                title: slot.label,
+                                                shiftTime: slot.shiftTime,
+                                                dateCount: slot.dates.length,
+                                                dateRuns: _formatActiveDateRuns(
+                                                  slot.dates.toList()..sort(),
+                                                ),
+                                              ),
+                                          ],
                                         ),
                                       ],
                                     ],
@@ -1788,6 +1969,14 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                     subtitle: '${summary.stores.length} branch${summary.stores.length == 1 ? '' : 'es'}',
                     bottomGap: 8,
                   ),
+                  if (summary.stores.isEmpty)
+                    AppCard.flat(
+                      child: Text(
+                        'No stores scheduled for this campaign yet.',
+                        style: AppText.bodySmall.copyWith(color: t.textSecondary),
+                      ),
+                    )
+                  else
                   AppCard.grouped(
                     children: [
                       for (final st in summary.stores)
@@ -1796,35 +1985,78 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                             horizontal: 14,
                             vertical: 12,
                           ),
-                          child: Row(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          st.name,
+                                          style: AppText.bodyBold.copyWith(color: t.textPrimary),
+                                          softWrap: true,
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${st.retailer.isNotEmpty ? "${st.retailer} · " : ""}${st.emirate.isNotEmpty ? "${st.emirate} · " : ""}${st.byPromoter.length} promoter${st.byPromoter.length == 1 ? '' : 's'}',
+                                          style: AppText.caption.copyWith(color: t.textMuted),
+                                          softWrap: true,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    '${st.shiftCount} sh',
+                                    style: AppText.mono.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: t.accent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (st.dates.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 5,
+                                  runSpacing: 5,
                                   children: [
-                                    Text(
-                                      st.name,
-                                      style: AppText.bodyBold.copyWith(color: t.textPrimary),
-                                      softWrap: true,
-                                    ),
-                                    const SizedBox(height: 2),
-                                    Text(
-                                      '${st.retailer.isNotEmpty ? "${st.retailer} · " : ""}${st.emirate.isNotEmpty ? "${st.emirate} · " : ""}${_formatDateSpan(st.firstDate, st.lastDate)}',
-                                      style: AppText.caption.copyWith(color: t.textMuted),
-                                      softWrap: true,
-                                    ),
+                                    for (final run in _formatActiveDateRuns(
+                                      st.dates.toList()..sort(),
+                                    ).take(6))
+                                      _MetricPill(label: run, icon: Icons.calendar_today_outlined),
+                                    if (_formatActiveDateRuns(st.dates.toList()..sort()).length > 6)
+                                      _MetricPill(
+                                        label:
+                                            '+${_formatActiveDateRuns(st.dates.toList()..sort()).length - 6} more',
+                                        icon: Icons.more_horiz_rounded,
+                                      ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                '${st.shiftCount} sh',
-                                style: AppText.mono.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: t.accent,
+                              ],
+                              if (st.byPromoter.isNotEmpty) ...[
+                                const SizedBox(height: 8),
+                                _ExpandableAssignmentList(
+                                  nounSingular: 'promoter',
+                                  nounPlural: 'promoters',
+                                  items: [
+                                    for (final slot in (st.byPromoter.values.toList()
+                                      ..sort((a, b) => b.dates.length.compareTo(a.dates.length))))
+                                      _AssignmentDisplayItem(
+                                        title: slot.label,
+                                        shiftTime: slot.shiftTime,
+                                        dateCount: slot.dates.length,
+                                        dateRuns: _formatActiveDateRuns(
+                                          slot.dates.toList()..sort(),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
@@ -2025,6 +2257,14 @@ class _ProjectSummary {
   });
 }
 
+class _SlotAssignment {
+  final String label;
+  String shiftTime;
+  final Set<String> dates = {};
+
+  _SlotAssignment({required this.label, required this.shiftTime});
+}
+
 class _PromoterWorkSummary {
   final String key;
   final String name;
@@ -2032,6 +2272,7 @@ class _PromoterWorkSummary {
   int shiftCount = 0;
   double totalHours = 0;
   final Set<String> storeNames = {};
+  final Map<String, _SlotAssignment> byStore = {};
   String? firstDate;
   String? lastDate;
 
@@ -2049,6 +2290,8 @@ class _StoreWorkSummary {
   final String emirate;
   int shiftCount = 0;
   double totalHours = 0;
+  final Set<String> dates = {};
+  final Map<String, _SlotAssignment> byPromoter = {};
   String? firstDate;
   String? lastDate;
 
@@ -2060,69 +2303,148 @@ class _StoreWorkSummary {
   });
 }
 
-class _ExpandableStoreList extends StatefulWidget {
-  final List<String> stores;
-  const _ExpandableStoreList({required this.stores});
+class _AssignmentDisplayItem {
+  final String title;
+  final String shiftTime;
+  final int dateCount;
+  final List<String> dateRuns;
 
-  @override
-  State<_ExpandableStoreList> createState() => _ExpandableStoreListState();
+  const _AssignmentDisplayItem({
+    required this.title,
+    required this.shiftTime,
+    required this.dateCount,
+    required this.dateRuns,
+  });
 }
 
-class _ExpandableStoreListState extends State<_ExpandableStoreList> {
+class _ExpandableAssignmentList extends StatefulWidget {
+  final List<_AssignmentDisplayItem> items;
+  final String nounSingular;
+  final String nounPlural;
+
+  const _ExpandableAssignmentList({
+    required this.items,
+    required this.nounSingular,
+    required this.nounPlural,
+  });
+
+  @override
+  State<_ExpandableAssignmentList> createState() => _ExpandableAssignmentListState();
+}
+
+class _ExpandableAssignmentListState extends State<_ExpandableAssignmentList> {
   bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final total = widget.stores.length;
-    final previewCount = total <= 2 ? total : 1;
-    final visible = _expanded ? widget.stores : widget.stores.take(previewCount).toList();
+    final total = widget.items.length;
+    final visible = _expanded ? widget.items : widget.items.take(1).toList();
     final remaining = total - visible.length;
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            for (final s in visible)
-              Container(
-                constraints: const BoxConstraints(maxWidth: 260),
+        for (int i = 0; i < visible.length; i++) ...[
+          if (i > 0) const SizedBox(height: 6),
+          Container(
+            padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: t.surfaceSubtle,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        visible[i].title,
+                        style: AppText.caption.copyWith(
+                          color: t.textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        softWrap: true,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${visible[i].dateCount}d',
+                      style: AppText.mono.copyWith(
+                        fontSize: 11.5,
+                        color: t.accent,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                if (visible[i].shiftTime.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    visible[i].shiftTime,
+                    style: AppText.mono.copyWith(fontSize: 11.0, color: t.textMuted),
+                  ),
+                ],
+                if (visible[i].dateRuns.isNotEmpty) ...[
+                  const SizedBox(height: 5),
+                  Wrap(
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final run in visible[i].dateRuns)
+                        Container(
+                          padding: const EdgeInsetsDirectional.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: t.surface,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            run,
+                            style: AppText.caption.copyWith(
+                              fontSize: 11.0,
+                              color: t.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+        if (remaining > 0 || (_expanded && total > 1)) ...[
+          const SizedBox(height: 6),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => setState(() => _expanded = !_expanded),
+              child: Container(
                 padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: t.surfaceSubtle,
+                  color: t.accentSoft,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  s,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.caption.copyWith(fontSize: 11.5, color: t.textSecondary),
-                ),
-              ),
-            if (remaining > 0 || (_expanded && total > 2))
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _expanded = !_expanded),
-                child: Container(
-                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: t.accentSoft,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _expanded ? 'Show less' : '+$remaining more store${remaining == 1 ? '' : 's'}',
-                    style: AppText.caption.copyWith(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600,
-                      color: t.accent,
-                    ),
+                  _expanded
+                      ? 'Hide schedule'
+                      : 'Show all $total ${total == 1 ? widget.nounSingular : widget.nounPlural} & days',
+                  style: AppText.caption.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                    color: t.accent,
                   ),
                 ),
               ),
-          ],
-        ),
+            ),
+          ),
+        ],
       ],
     );
   }

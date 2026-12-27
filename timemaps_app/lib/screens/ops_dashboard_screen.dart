@@ -78,6 +78,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
   final Map<String, Map<String, dynamic>> _dashboardCache = {};
   String? _loadedCountsRangeKey;
   int _dashboardRequestSeq = 0;
+  int _projectFocusSeq = 0;
+  final ValueNotifier<ProjectFocusRequest?> _calendarFocusRequest =
+      ValueNotifier<ProjectFocusRequest?>(null);
 
   static const double _stripItemWidth = 58.0;
   static const double _stripItemGap = 8.0;
@@ -118,6 +121,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     _pageController.dispose();
     _searchController.dispose();
     _dateStripController.dispose();
+    _calendarFocusRequest.dispose();
     super.dispose();
   }
 
@@ -277,6 +281,15 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     }
   }
 
+  void _openProjectInSchedule(int projectId, {bool openDetails = false}) {
+    _calendarFocusRequest.value = ProjectFocusRequest(
+      projectId: projectId,
+      openDetails: openDetails,
+      seq: ++_projectFocusSeq,
+    );
+    _switchTab(1);
+  }
+
   Future<void> _openQuickCreate() async {
     await showQuickCreateSheet(context);
   }
@@ -300,7 +313,10 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
       onPageChanged: (idx) => setState(() => _currentNavIndex = idx),
       children: [
         _buildDashboardView(context),
-        const TimeMapCalendarScreen(isEmbedded: true),
+        TimeMapCalendarScreen(
+          isEmbedded: true,
+          focusProjectRequest: _calendarFocusRequest,
+        ),
         const BadgeTrackerScreen(isEmbedded: true),
         const StoreManagementScreen(isEmbedded: true),
       ],
@@ -547,23 +563,59 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: SearchableSelectField<int>.compact(
-              label: 'Project',
-              value: projectOptionsMap.containsKey(_selectedProjectId) ? _selectedProjectId : 0,
-              prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
-              options: [
-                const SearchableOption<int>(value: 0, label: 'All projects'),
-                ...projectOptions.map(
-                  (p) => SearchableOption<int>(
-                    value: p.id,
-                    label: p.name,
-                    subtitle: p.client.isNotEmpty ? p.client : null,
-                  ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SearchableSelectField<int>.compact(
+                  label: 'Project',
+                  value: projectOptionsMap.containsKey(_selectedProjectId) ? _selectedProjectId : 0,
+                  prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
+                  options: [
+                    const SearchableOption<int>(value: 0, label: 'All projects'),
+                    ...projectOptions.map(
+                      (p) => SearchableOption<int>(
+                        value: p.id,
+                        label: p.name,
+                        subtitle: p.client.isNotEmpty ? p.client : null,
+                      ),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _selectedProjectId = val);
+                  },
                 ),
+                if (_selectedProjectId != 0 && projectOptionsMap.containsKey(_selectedProjectId)) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: AppButton.secondary(
+                          label: 'Full schedule',
+                          icon: Icons.calendar_view_month_outlined,
+                          height: 40,
+                          singleLine: true,
+                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
+                          onPressed: () => _openProjectInSchedule(_selectedProjectId),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: AppButton.secondary(
+                          label: 'All days & staff',
+                          icon: Icons.people_outline_rounded,
+                          height: 40,
+                          singleLine: true,
+                          padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 8),
+                          onPressed: () => _openProjectInSchedule(
+                            _selectedProjectId,
+                            openDetails: true,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
-              onChanged: (val) {
-                if (val != null) setState(() => _selectedProjectId = val);
-              },
             ),
           ),
         ),
