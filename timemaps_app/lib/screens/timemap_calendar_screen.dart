@@ -82,6 +82,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   List<ProjectModel> _allProjects = [];
   int _matrixRequestSeq = 0;
   bool _chainsStale = false;
+  bool _silentReloadQueued = false;
 
   @override
   void initState() {
@@ -104,6 +105,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
 
   @override
   void dispose() {
+    _pendingOpenDetailsProjectId = null;
     widget.focusProjectRequest?.removeListener(_onFocusProjectRequested);
     ApiService.schedulesVersion.removeListener(_onSchedulesChanged);
     ApiService.storesVersion.removeListener(_onStoresChanged);
@@ -129,18 +131,23 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     }
   }
 
-  void _onSchedulesChanged() {
-    if (mounted) _loadAllData(silent: true);
+  void _queueSilentReload() {
+    if (!mounted || _silentReloadQueued) return;
+    _silentReloadQueued = true;
+    Future.microtask(() {
+      _silentReloadQueued = false;
+      if (mounted) _loadAllData(silent: true);
+    });
   }
+
+  void _onSchedulesChanged() => _queueSilentReload();
 
   void _onStoresChanged() {
     _chainsStale = true;
-    if (mounted) _loadAllData(silent: true);
+    _queueSilentReload();
   }
 
-  void _onMasterDataChanged() {
-    if (mounted) _loadAllData(silent: true);
-  }
+  void _onMasterDataChanged() => _queueSilentReload();
 
   Future<void> _loadAllData({bool silent = false}) async {
     final showSkeleton = !silent && _schedules.isEmpty && _matrixStores.isEmpty;
@@ -168,6 +175,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         }
       }
     } on ApiException catch (e) {
+      _pendingOpenDetailsProjectId = null;
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -177,6 +185,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         });
       }
     } catch (_) {
+      _pendingOpenDetailsProjectId = null;
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -326,6 +335,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         }
       }
     } on ApiException catch (e) {
+      _pendingOpenDetailsProjectId = null;
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -333,6 +343,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         });
       }
     } catch (_) {
+      _pendingOpenDetailsProjectId = null;
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -506,20 +517,30 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   }
 
   Widget _buildProjectFilterField(AppTokens t) {
+    final nameCounts = <String, int>{};
+    for (final p in _projectOptions) {
+      final key = p.name.trim().toLowerCase();
+      nameCounts[key] = (nameCounts[key] ?? 0) + 1;
+    }
     return SearchableSelectField<int>.compact(
       label: 'Project',
       value: _projectOptions.any((p) => p.id == _selectedProjectId) ? _selectedProjectId : 0,
       prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
       options: [
         const SearchableOption<int>(value: 0, label: 'All projects'),
-        ..._projectOptions.map(
-          (p) => SearchableOption<int>(
+        ..._projectOptions.map((p) {
+          final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
+          final parts = <String>[
+            if (p.clientName.isNotEmpty) p.clientName,
+            if (isDup) '#${p.id}',
+            '${p.shiftCount} shift${p.shiftCount == 1 ? '' : 's'}',
+          ];
+          return SearchableOption<int>(
             value: p.id,
             label: p.name,
-            subtitle:
-                '${p.clientName.isNotEmpty ? "${p.clientName} · " : ""}${p.shiftCount} shift${p.shiftCount == 1 ? '' : 's'}',
-          ),
-        ),
+            subtitle: parts.join(' · '),
+          );
+        }),
       ],
       onChanged: (val) {
         if (val != null) setState(() => _selectedProjectId = val);
@@ -547,24 +568,15 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       ];
     }
 
-    final selectedProjName = _selectedProjectId == 0
-        ? null
-        : _projectOptions.where((p) => p.id == _selectedProjectId).firstOrNull?.name;
-    final selectedNorm = selectedProjName?.toLowerCase();
-
     final visibleStores = <LiveStoreHub>[];
     final activeCampaigns = <String>{};
     for (final s in _schedules) {
       final matchingProjects = _selectedProjectId == 0
           ? s.projects
-          : s.projects
-              .where((p) =>
-                  p.projectId == _selectedProjectId ||
-                  (selectedNorm != null && p.projectName.toLowerCase() == selectedNorm))
-              .toList();
+          : s.projects.where((p) => p.projectId == _selectedProjectId).toList();
       if (matchingProjects.isEmpty) continue;
       for (final p in matchingProjects) {
-        activeCampaigns.add(p.projectName);
+        activeCampaigns.add('${p.projectId}:${p.projectName}');
       }
       visibleStores.add(
         _selectedProjectId == 0
@@ -759,13 +771,18 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     ];
   }
 
-  List<_CalendarBucket> _buildBuckets(List<String> sortedDates) {
+  List<_CalendarBucket> _buildBuckets(
+    List<String> sortedDates, {
+    Map<String, int>? campaignCountsOverride,
+  }) {
     if (_granularity == _CalendarGranularity.day) {
       return sortedDates.map((d) {
         final dt = DateTime.tryParse(d);
         final label = dt != null ? DateFormat('d MMM').format(dt) : d;
         final dayTag = dt != null ? DateFormat('EEE').format(dt) : '';
-        final campCount = _selectedProjectId > 0 ? 1 : (_matrixCampaignCounts[d] ?? 0);
+        final campCount = _selectedProjectId > 0
+            ? 1
+            : (campaignCountsOverride?[d] ?? _matrixCampaignCounts[d] ?? 0);
         return _CalendarBucket(
           key: d,
           label: label,
@@ -901,9 +918,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       ps.storeNames.add(storeName);
       final pSlot = ps.byStore.putIfAbsent(
         '$storeId',
-        () => _SlotAssignment(label: storeName, shiftTime: timeRange),
+        () => _SlotAssignment(label: storeName),
       );
-      if (pSlot.shiftTime.isEmpty && timeRange.isNotEmpty) pSlot.shiftTime = timeRange;
+      if (timeRange.isNotEmpty) pSlot.shiftTimes.add(timeRange);
       if (dStr.isNotEmpty) {
         pSlot.dates.add(dStr);
         if (ps.firstDate == null || dStr.compareTo(ps.firstDate!) < 0) ps.firstDate = dStr;
@@ -923,9 +940,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       ss.totalHours += hours;
       final sSlot = ss.byPromoter.putIfAbsent(
         promKey,
-        () => _SlotAssignment(label: promName, shiftTime: timeRange),
+        () => _SlotAssignment(label: promName),
       );
-      if (sSlot.shiftTime.isEmpty && timeRange.isNotEmpty) sSlot.shiftTime = timeRange;
+      if (timeRange.isNotEmpty) sSlot.shiftTimes.add(timeRange);
       if (dStr.isNotEmpty) {
         ss.dates.add(dStr);
         sSlot.dates.add(dStr);
@@ -962,7 +979,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final parsed = <DateTime>[];
     for (final s in isoDates) {
       final dt = DateTime.tryParse(s);
-      if (dt != null) parsed.add(DateTime(dt.year, dt.month, dt.day));
+      if (dt != null) parsed.add(DateTime.utc(dt.year, dt.month, dt.day));
     }
     if (parsed.isEmpty) return const [];
     parsed.sort();
@@ -976,8 +993,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         runs.add(DateFormat('d MMM').format(runStart));
       } else if (runStart.month == runEnd.month && runStart.year == runEnd.year) {
         runs.add('${runStart.day}–${runEnd.day} ${DateFormat('MMM').format(runEnd)}');
-      } else {
+      } else if (runStart.year == runEnd.year) {
         runs.add('${DateFormat('d MMM').format(runStart)}–${DateFormat('d MMM').format(runEnd)}');
+      } else {
+        runs.add(
+          '${DateFormat('d MMM yyyy').format(runStart)}–${DateFormat('d MMM yyyy').format(runEnd)}',
+        );
       }
     }
 
@@ -1128,13 +1149,23 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           ),
           if (summary.activeDates.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final run in _formatActiveDateRuns(summary.activeDates))
-                  _MetricPill(label: run, icon: Icons.calendar_today_outlined),
-              ],
+            Builder(
+              builder: (_) {
+                final runs = _formatActiveDateRuns(summary.activeDates);
+                return Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final run in runs.take(8))
+                      _MetricPill(label: run, icon: Icons.calendar_today_outlined),
+                    if (runs.length > 8)
+                      _MetricPill(
+                        label: '+${runs.length - 8} more',
+                        icon: Icons.more_horiz_rounded,
+                      ),
+                  ],
+                );
+              },
             ),
           ],
           const SizedBox(height: 12),
@@ -1229,8 +1260,29 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     final displayStores = _selectedProjectId == 0
         ? _matrixStores
         : _matrixStores.where((s) => activeStoreIds.contains(s.id)).toList();
+    final displayStoreIds = {for (final s in displayStores) s.id};
+    final visibleCampaignSets = <String, Set<int>>{};
+    if (_selectedProjectId == 0) {
+      filteredLookup.forEach((key, list) {
+        final sep = key.indexOf('_');
+        if (sep <= 0) return;
+        final sId = int.tryParse(key.substring(0, sep)) ?? 0;
+        if (!displayStoreIds.contains(sId)) return;
+        final dStr = key.substring(sep + 1);
+        for (final raw in list) {
+          final pId = raw is Map ? ((raw['project_id'] as num?)?.toInt() ?? 0) : 0;
+          if (pId > 0) visibleCampaignSets.putIfAbsent(dStr, () => <int>{}).add(pId);
+        }
+      });
+    }
+    final filteredCampaignCounts = _selectedProjectId == 0
+        ? {for (final e in visibleCampaignSets.entries) e.key: e.value.length}
+        : null;
     final displayDates = activeDatesSet.toList()..sort();
-    final buckets = _buildBuckets(displayDates);
+    final buckets = _buildBuckets(
+      displayDates,
+      campaignCountsOverride: filteredCampaignCounts,
+    );
     final selectedSummary =
         _selectedProjectId > 0 ? _computeProjectSummary(_selectedProjectId) : null;
 
@@ -1521,11 +1573,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       final uniqueNames = <String>[];
       final seen = <String>{};
       for (final raw in shifts) {
+        final promId = raw is Map ? ((raw['promoter_id'] as num?)?.toInt() ?? 0) : 0;
         final rawName = (raw is Map && raw['promoters'] is Map)
             ? (raw['promoters']['name']?.toString().trim() ?? '')
             : '';
-        final display = _shortPromoterName(rawName.isEmpty ? 'Staff' : rawName);
-        if (seen.add(display.toLowerCase())) uniqueNames.add(display);
+        final fullName = rawName.isEmpty ? 'Staff' : rawName;
+        final dedupeKey = promId > 0 ? 'id:$promId' : 'name:${fullName.toLowerCase()}';
+        if (seen.add(dedupeKey)) uniqueNames.add(_shortPromoterName(fullName));
       }
       if (_granularity == _CalendarGranularity.day) {
         cellLabel = uniqueNames.length == 1
@@ -1949,7 +2003,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                                               ..sort((a, b) => b.dates.length.compareTo(a.dates.length))))
                                               _AssignmentDisplayItem(
                                                 title: slot.label,
-                                                shiftTime: slot.shiftTime,
+                                                shiftTime: slot.shiftTimeLabel,
                                                 dateCount: slot.dates.length,
                                                 dateRuns: _formatActiveDateRuns(
                                                   slot.dates.toList()..sort(),
@@ -2021,21 +2075,28 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                               ),
                               if (st.dates.isNotEmpty) ...[
                                 const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 5,
-                                  runSpacing: 5,
-                                  children: [
-                                    for (final run in _formatActiveDateRuns(
+                                Builder(
+                                  builder: (_) {
+                                    final storeRuns = _formatActiveDateRuns(
                                       st.dates.toList()..sort(),
-                                    ).take(6))
-                                      _MetricPill(label: run, icon: Icons.calendar_today_outlined),
-                                    if (_formatActiveDateRuns(st.dates.toList()..sort()).length > 6)
-                                      _MetricPill(
-                                        label:
-                                            '+${_formatActiveDateRuns(st.dates.toList()..sort()).length - 6} more',
-                                        icon: Icons.more_horiz_rounded,
-                                      ),
-                                  ],
+                                    );
+                                    return Wrap(
+                                      spacing: 5,
+                                      runSpacing: 5,
+                                      children: [
+                                        for (final run in storeRuns.take(6))
+                                          _MetricPill(
+                                            label: run,
+                                            icon: Icons.calendar_today_outlined,
+                                          ),
+                                        if (storeRuns.length > 6)
+                                          _MetricPill(
+                                            label: '+${storeRuns.length - 6} more',
+                                            icon: Icons.more_horiz_rounded,
+                                          ),
+                                      ],
+                                    );
+                                  },
                                 ),
                               ],
                               if (st.byPromoter.isNotEmpty) ...[
@@ -2048,7 +2109,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                                       ..sort((a, b) => b.dates.length.compareTo(a.dates.length))))
                                       _AssignmentDisplayItem(
                                         title: slot.label,
-                                        shiftTime: slot.shiftTime,
+                                        shiftTime: slot.shiftTimeLabel,
                                         dateCount: slot.dates.length,
                                         dateRuns: _formatActiveDateRuns(
                                           slot.dates.toList()..sort(),
@@ -2182,11 +2243,14 @@ class _MetricPill extends StatelessWidget {
         children: [
           Icon(icon, size: 14, color: t.textSecondary),
           const SizedBox(width: 5),
-          Text(
-            label,
-            style: AppText.caption.copyWith(
-              fontWeight: FontWeight.w600,
-              color: t.textPrimary,
+          Flexible(
+            child: Text(
+              label,
+              softWrap: true,
+              style: AppText.caption.copyWith(
+                fontWeight: FontWeight.w600,
+                color: t.textPrimary,
+              ),
             ),
           ),
         ],
@@ -2259,10 +2323,16 @@ class _ProjectSummary {
 
 class _SlotAssignment {
   final String label;
-  String shiftTime;
+  final Set<String> shiftTimes = {};
   final Set<String> dates = {};
 
-  _SlotAssignment({required this.label, required this.shiftTime});
+  _SlotAssignment({required this.label});
+
+  String get shiftTimeLabel {
+    if (shiftTimes.isEmpty) return '';
+    final sorted = shiftTimes.toList()..sort();
+    return sorted.join(' · ');
+  }
 }
 
 class _PromoterWorkSummary {
@@ -2422,23 +2492,35 @@ class _ExpandableAssignmentListState extends State<_ExpandableAssignmentList> {
           const SizedBox(height: 6),
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: Container(
-                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: t.accentSoft,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _expanded
-                      ? 'Hide schedule'
-                      : 'Show all $total ${total == 1 ? widget.nounSingular : widget.nounPlural} & days',
-                  style: AppText.caption.copyWith(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: t.accent,
+            child: Semantics(
+              button: true,
+              expanded: _expanded,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _expanded = !_expanded),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsetsDirectional.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: t.accentSoft,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _expanded
+                              ? 'Hide schedule'
+                              : 'Show all $total ${total == 1 ? widget.nounSingular : widget.nounPlural} & days',
+                          style: AppText.caption.copyWith(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: t.accent,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),

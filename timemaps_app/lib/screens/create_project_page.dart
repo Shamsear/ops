@@ -208,9 +208,10 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
         : '${DateFormat('d MMM yyyy').format(fDt)} – ${DateFormat('d MMM yyyy').format(lDt)}';
   }
 
-  String _projectSubtitle(ProjectModel p) {
+  String _projectSubtitle(ProjectModel p, {bool includeId = false}) {
     final parts = <String>[];
     if (p.clientName.trim().isNotEmpty) parts.add(p.clientName.trim());
+    if (includeId) parts.add('#${p.id}');
     if (p.activeDates.isNotEmpty) {
       parts.add('${p.activeDates.length} custom date${p.activeDates.length == 1 ? '' : 's'}');
     } else if (p.startDate != null && p.endDate != null) {
@@ -447,30 +448,42 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
                     ],
                   ),
                   const SizedBox(height: 8),
-                  SearchableSelectField<ProjectModel?>(
-                    label: 'Open previous campaign',
-                    value: _editingProject,
-                    hintText: 'Choose a campaign to edit dates',
-                    options: [
-                      const SearchableOption<ProjectModel?>(
-                        value: null,
-                        label: 'Create a brand-new campaign',
-                        subtitle: 'Start with a blank form',
-                      ),
-                      ..._existingProjects.map(
-                        (p) => SearchableOption<ProjectModel?>(
-                          value: p,
-                          label: p.name,
-                          subtitle: _projectSubtitle(p),
-                        ),
-                      ),
-                    ],
-                    onChanged: (p) {
-                      if (p == null) {
-                        _resetToNew();
-                      } else {
-                        _applyProject(p);
+                  Builder(
+                    builder: (_) {
+                      final nameCounts = <String, int>{};
+                      for (final p in _existingProjects) {
+                        final k = p.name.trim().toLowerCase();
+                        nameCounts[k] = (nameCounts[k] ?? 0) + 1;
                       }
+                      return SearchableSelectField<ProjectModel?>(
+                        label: 'Open previous campaign',
+                        value: _editingProject,
+                        hintText: 'Choose a campaign to edit dates',
+                        options: [
+                          const SearchableOption<ProjectModel?>(
+                            value: null,
+                            label: 'Create a brand-new campaign',
+                            subtitle: 'Start with a blank form',
+                          ),
+                          ..._existingProjects.map(
+                            (p) => SearchableOption<ProjectModel?>(
+                              value: p,
+                              label: p.name,
+                              subtitle: _projectSubtitle(
+                                p,
+                                includeId: (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1,
+                              ),
+                            ),
+                          ),
+                        ],
+                        onChanged: (p) {
+                          if (p == null) {
+                            _resetToNew();
+                          } else {
+                            _applyProject(p);
+                          }
+                        },
+                      );
                     },
                   ),
                 ],

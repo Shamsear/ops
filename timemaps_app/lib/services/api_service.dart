@@ -610,12 +610,13 @@ class ApiService {
         }
 
         final pMap = storeMap[storeId]!['_projects'] as Map<String, Map<String, dynamic>>;
+        final pId = (projData['id'] as int?) ?? (s['project_id'] as int?) ?? 1;
         final pName = (projData['name'] as String?)?.trim() ?? 'Campaign';
-        final pKey = pName.toLowerCase();
+        final pKey = 'id:$pId';
 
         if (!pMap.containsKey(pKey)) {
           pMap[pKey] = {
-            'project_id': projData['id'] as int? ?? 1,
+            'project_id': pId,
             'project_name': pName,
             'promoters': <Map<String, dynamic>>[],
           };

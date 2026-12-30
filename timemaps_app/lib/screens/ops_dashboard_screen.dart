@@ -364,19 +364,29 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
     for (final p in _projects) {
       projectOptionsMap[p.id] = (id: p.id, name: p.name, client: p.clientName);
     }
+    final liveStoreCountByProject = <int, int>{};
     for (final s in _allLiveStores) {
       for (final p in s.projects) {
         projectOptionsMap.putIfAbsent(
           p.projectId,
           () => (id: p.projectId, name: p.projectName, client: ''),
         );
+        liveStoreCountByProject[p.projectId] =
+            (liveStoreCountByProject[p.projectId] ?? 0) + 1;
       }
     }
     final projectOptions = projectOptionsMap.values.toList()
-      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+      ..sort((a, b) {
+        final nameCmp = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        return nameCmp != 0 ? nameCmp : a.id.compareTo(b.id);
+      });
+    final nameCounts = <String, int>{};
+    for (final p in projectOptions) {
+      final key = p.name.trim().toLowerCase();
+      nameCounts[key] = (nameCounts[key] ?? 0) + 1;
+    }
     final selectedProjectName =
         _selectedProjectId == 0 ? null : projectOptionsMap[_selectedProjectId]?.name;
-    final selectedProjectNorm = selectedProjectName?.toLowerCase();
 
     final filteredStores = <LiveStoreHub>[];
     for (final s in _allLiveStores) {
@@ -387,12 +397,7 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
 
       final matchingProjects = _selectedProjectId == 0
           ? s.projects
-          : s.projects
-              .where((p) =>
-                  p.projectId == _selectedProjectId ||
-                  (selectedProjectNorm != null &&
-                      p.projectName.toLowerCase() == selectedProjectNorm))
-              .toList();
+          : s.projects.where((p) => p.projectId == _selectedProjectId).toList();
       if (matchingProjects.isEmpty) continue;
 
       if (query.isNotEmpty) {
@@ -572,13 +577,21 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                   prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
                   options: [
                     const SearchableOption<int>(value: 0, label: 'All projects'),
-                    ...projectOptions.map(
-                      (p) => SearchableOption<int>(
+                    ...projectOptions.map((p) {
+                      final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
+                      final todayStores = liveStoreCountByProject[p.id] ?? 0;
+                      final parts = <String>[
+                        if (p.client.isNotEmpty) p.client,
+                        if (isDup) '#${p.id}',
+                        if (isDup || todayStores > 0)
+                          '$todayStores store${todayStores == 1 ? '' : 's'} today',
+                      ];
+                      return SearchableOption<int>(
                         value: p.id,
                         label: p.name,
-                        subtitle: p.client.isNotEmpty ? p.client : null,
-                      ),
-                    ),
+                        subtitle: parts.isNotEmpty ? parts.join(' · ') : null,
+                      );
+                    }),
                   ],
                   onChanged: (val) {
                     if (val != null) setState(() => _selectedProjectId = val);
@@ -1102,9 +1115,9 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               formatShiftRange(p.startTime, p.endTime),
               style: AppText.mono.copyWith(color: t.textSecondary),
             ),
-            if (formatBreakTimings(p.breakTimings) != null)
+            if (formatBreakTimings(p.breakTimings) case final breakLabel?)
               Text(
-                'Break ${formatBreakTimings(p.breakTimings)}',
+                'Break $breakLabel',
                 style: AppText.caption.copyWith(color: t.textMuted),
               ),
           ],

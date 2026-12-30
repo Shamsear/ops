@@ -313,21 +313,35 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           const SectionHeader(title: 'Venue and staff', bottomGap: 12),
-                          SearchableSelectField<ProjectModel>(
-                            label: 'Campaign',
-                            value: _selectedProject,
-                            errorText: _projectError,
-                            options: _projects
-                                .map((p) => SearchableOption<ProjectModel>(
-                                      value: p,
-                                      label: p.name,
-                                      subtitle: p.clientName.isNotEmpty ? p.clientName : 'Direct client',
-                                    ))
-                                .toList(),
-                            onChanged: (p) => setState(() {
-                              _selectedProject = p;
-                              _projectError = null;
-                            }),
+                          Builder(
+                            builder: (_) {
+                              final nameCounts = <String, int>{};
+                              for (final p in _projects) {
+                                final k = p.name.trim().toLowerCase();
+                                nameCounts[k] = (nameCounts[k] ?? 0) + 1;
+                              }
+                              return SearchableSelectField<ProjectModel>(
+                                label: 'Campaign',
+                                value: _selectedProject,
+                                errorText: _projectError,
+                                options: _projects.map((p) {
+                                  final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
+                                  final parts = <String>[
+                                    p.clientName.isNotEmpty ? p.clientName : 'Direct client',
+                                    if (isDup) '#${p.id}',
+                                  ];
+                                  return SearchableOption<ProjectModel>(
+                                    value: p,
+                                    label: p.name,
+                                    subtitle: parts.join(' · '),
+                                  );
+                                }).toList(),
+                                onChanged: (p) => setState(() {
+                                  _selectedProject = p;
+                                  _projectError = null;
+                                }),
+                              );
+                            },
                           ),
                           if (_selectedProject != null &&
                               _selectedProject!.activeDates.isNotEmpty) ...[
@@ -341,20 +355,9 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                                 color: t.accentSoft,
                                 borderRadius: BorderRadius.circular(AppRadius.sm),
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(Icons.event_repeat_rounded, size: 17, color: t.accent),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      '${_selectedProject!.activeDates.length} saved campaign dates',
-                                      style: AppText.caption.copyWith(
-                                        color: t.textPrimary,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ),
-                                  TextButton(
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final applyBtn = TextButton(
                                     onPressed: () {
                                       final saved = _selectedProject!.activeDates;
                                       final first = DateTime.tryParse(saved.first);
@@ -369,8 +372,42 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                                       });
                                     },
                                     child: const Text('Apply dates'),
-                                  ),
-                                ],
+                                  );
+                                  final infoRow = Row(
+                                    children: [
+                                      Icon(Icons.event_repeat_rounded, size: 17, color: t.accent),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          '${_selectedProject!.activeDates.length} saved campaign dates',
+                                          style: AppText.caption.copyWith(
+                                            color: t.textPrimary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  if (constraints.maxWidth < 260 ||
+                                      MediaQuery.textScalerOf(context).scale(1.0) >= 1.3) {
+                                    return Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        infoRow,
+                                        Align(
+                                          alignment: AlignmentDirectional.centerEnd,
+                                          child: applyBtn,
+                                        ),
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: infoRow),
+                                      applyBtn,
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ],
