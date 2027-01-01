@@ -327,8 +327,9 @@ class _CreateSchedulePageState extends State<CreateSchedulePage> {
                                 options: _projects.map((p) {
                                   final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
                                   final parts = <String>[
+                                    if (p.projectCode?.isNotEmpty == true) p.projectCode!
+                                    else if (isDup) '#${p.id}',
                                     p.clientName.isNotEmpty ? p.clientName : 'Direct client',
-                                    if (isDup) '#${p.id}',
                                   ];
                                   return SearchableOption<ProjectModel>(
                                     value: p,

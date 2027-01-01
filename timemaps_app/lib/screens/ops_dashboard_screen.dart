@@ -12,6 +12,7 @@ import 'badge_tracker_screen.dart';
 import 'create_schedule_page.dart';
 import 'promoter_audit_page.dart';
 import 'store_management_screen.dart';
+import 'supervisor_monitoring_screen.dart';
 import 'timemap_calendar_screen.dart';
 
 class OpsDashboardScreen extends StatefulWidget {
@@ -474,6 +475,16 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
               ),
             ),
           ),
+        IconButton(
+          icon: Icon(Icons.supervisor_account_rounded, size: 22, color: t.textPrimary),
+          tooltip: 'Supervisor monitoring',
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SupervisorMonitoringScreen()),
+            );
+          },
+        ),
         const OperatorHeaderButton(),
       ],
       slivers: [
@@ -580,9 +591,14 @@ class _OpsDashboardScreenState extends State<OpsDashboardScreen> {
                     ...projectOptions.map((p) {
                       final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
                       final todayStores = liveStoreCountByProject[p.id] ?? 0;
+                      final projCode = _projects
+                          .where((m) => m.id == p.id)
+                          .firstOrNull
+                          ?.projectCode;
                       final parts = <String>[
+                        if (projCode != null && projCode.isNotEmpty) projCode
+                        else if (isDup) '#${p.id}',
                         if (p.client.isNotEmpty) p.client,
-                        if (isDup) '#${p.id}',
                         if (isDup || todayStores > 0)
                           '$todayStores store${todayStores == 1 ? '' : 's'} today',
                       ];

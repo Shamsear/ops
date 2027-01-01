@@ -2,6 +2,8 @@
 -- Project URL: https://aqebkhbfhvthgtnbjrcf.supabase.co
 
 -- Drop existing tables to start clean
+DROP TABLE IF EXISTS promoter_replacements CASCADE;
+DROP TABLE IF EXISTS store_daily_status CASCADE;
 DROP TABLE IF EXISTS store_photos CASCADE;
 DROP TABLE IF EXISTS store_evaluations CASCADE;
 DROP TABLE IF EXISTS logistics_collections CASCADE;
@@ -29,6 +31,7 @@ CREATE TABLE users (
 -- 2. PROJECTS (CAMPAIGNS)
 CREATE TABLE projects (
     id SERIAL PRIMARY KEY,
+    project_code VARCHAR(50),
     name VARCHAR(150) NOT NULL,
     client_name VARCHAR(150) NOT NULL,
     start_date DATE NOT NULL,
@@ -87,6 +90,10 @@ CREATE TABLE timemap_schedules (
     staff_role VARCHAR(50) DEFAULT 'PROMOTER',
     session_count INT DEFAULT 1,
     notes TEXT,
+    promoter_reached BOOLEAN NOT NULL DEFAULT FALSE,
+    reached_at TIMESTAMP WITH TIME ZONE,
+    reached_by INT REFERENCES users(id) ON DELETE SET NULL,
+    arrival_note TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -181,6 +188,43 @@ CREATE TABLE operational_tasks (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 12. DAILY STORE LIVE / OPERATIONAL STATUS
+CREATE TABLE store_daily_status (
+    id SERIAL PRIMARY KEY,
+    project_id INT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    shift_date DATE NOT NULL,
+    status VARCHAR(30) NOT NULL DEFAULT 'NOT_STARTED'
+        CHECK (status IN ('NOT_STARTED', 'LIVE', 'ISSUE')),
+    is_live BOOLEAN NOT NULL DEFAULT FALSE,
+    notes TEXT,
+    updated_by INT REFERENCES users(id) ON DELETE SET NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (project_id, store_id, shift_date)
+);
+CREATE INDEX idx_store_daily_status_date ON store_daily_status(shift_date, store_id, project_id);
+
+-- 13. PROMOTER REPLACEMENT HISTORY
+CREATE TABLE promoter_replacements (
+    id SERIAL PRIMARY KEY,
+    project_id INT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    store_id INT NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+    old_promoter_id INT REFERENCES promoters(id) ON DELETE SET NULL,
+    old_promoter_name VARCHAR(150) NOT NULL,
+    new_promoter_id INT REFERENCES promoters(id) ON DELETE SET NULL,
+    new_promoter_name VARCHAR(150) NOT NULL,
+    replacement_phase VARCHAR(30) NOT NULL DEFAULT 'DURING_PROJECT'
+        CHECK (replacement_phase IN ('BEFORE_START', 'DURING_PROJECT')),
+    effective_date DATE NOT NULL,
+    reason TEXT,
+    shifts_updated_count INT NOT NULL DEFAULT 0,
+    badge_id INT REFERENCES store_badges(id) ON DELETE SET NULL,
+    replaced_by_user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    replaced_by_name VARCHAR(150),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX idx_promoter_replacements_project ON promoter_replacements(project_id, effective_date DESC);
+
 -- Enable full read/write access for Supabase anon and authenticated roles
 ALTER TABLE users DISABLE ROW LEVEL SECURITY;
 ALTER TABLE projects DISABLE ROW LEVEL SECURITY;
@@ -193,6 +237,8 @@ ALTER TABLE logistics_collections DISABLE ROW LEVEL SECURITY;
 ALTER TABLE store_evaluations DISABLE ROW LEVEL SECURITY;
 ALTER TABLE store_photos DISABLE ROW LEVEL SECURITY;
 ALTER TABLE operational_tasks DISABLE ROW LEVEL SECURITY;
+ALTER TABLE store_daily_status DISABLE ROW LEVEL SECURITY;
+ALTER TABLE promoter_replacements DISABLE ROW LEVEL SECURITY;
 
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
 GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;

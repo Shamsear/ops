@@ -83,11 +83,13 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
   int _matrixRequestSeq = 0;
   bool _chainsStale = false;
   bool _silentReloadQueued = false;
+  final TextEditingController _projectNumberController = TextEditingController();
+  String _projectNumberQuery = '';
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     _tabController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -110,6 +112,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     ApiService.schedulesVersion.removeListener(_onSchedulesChanged);
     ApiService.storesVersion.removeListener(_onStoresChanged);
     ApiService.masterDataVersion.removeListener(_onMasterDataChanged);
+    _projectNumberController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -272,6 +275,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       for (final p in _allProjects)
         p.id: _ProjectOption(
           id: p.id,
+          projectCode: p.projectCode,
           name: p.name,
           clientName: p.clientName,
           status: p.status,
@@ -286,8 +290,10 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         final projObj = s['projects'] is Map ? s['projects'] as Map : null;
         final existing = projectsMap[pId];
         if (existing == null) {
+          final code = projObj?['project_code']?.toString().trim();
           projectsMap[pId] = _ProjectOption(
             id: pId,
+            projectCode: (code != null && code.isNotEmpty) ? code : null,
             name: projObj?['name']?.toString().trim().isNotEmpty == true
                 ? projObj!['name'].toString().trim()
                 : 'Campaign #$pId',
@@ -487,9 +493,12 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
               ),
               child: TabBar(
                 controller: _tabController,
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 tabs: const [
                   Tab(text: 'Timeline'),
                   Tab(text: 'Matrix'),
+                  Tab(text: 'Roster'),
                   Tab(text: 'Export'),
                 ],
               ),
@@ -510,6 +519,8 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                 ? EmptyState.error(message: _matrixError!, onRetry: _reloadMatrixOnly)
                 : _buildMatrixView(t),
           )
+        else if (_tabController.index == 2)
+          SliverToBoxAdapter(child: _buildProjectRosterTab(t))
         else
           SliverToBoxAdapter(child: _buildExcelExportView(t)),
       ],
@@ -531,8 +542,9 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
         ..._projectOptions.map((p) {
           final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
           final parts = <String>[
+            if (p.projectCode?.isNotEmpty == true) p.projectCode!
+            else if (isDup) '#${p.id}',
             if (p.clientName.isNotEmpty) p.clientName,
-            if (isDup) '#${p.id}',
             '${p.shiftCount} shift${p.shiftCount == 1 ? '' : 's'}',
           ];
           return SearchableOption<int>(
@@ -848,6 +860,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
     String name = knownProj?.name.trim().isNotEmpty == true
         ? knownProj!.name.trim()
         : (fallbackName.isNotEmpty ? fallbackName : 'Campaign #$projectId');
+    String? projectCode = knownProj?.projectCode;
     String clientName = knownProj?.clientName.trim() ?? '';
     String status = knownProj?.status.trim().isNotEmpty == true
         ? knownProj!.status.trim()
@@ -866,6 +879,10 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
       if (projObj != null) {
         if ((projObj['name']?.toString().trim() ?? '').isNotEmpty) {
           name = projObj['name'].toString().trim();
+        }
+        if ((projectCode == null || projectCode.isEmpty) &&
+            (projObj['project_code']?.toString().trim() ?? '').isNotEmpty) {
+          projectCode = projObj['project_code'].toString().trim();
         }
         if ((projObj['client_name']?.toString().trim() ?? '').isNotEmpty) {
           clientName = projObj['client_name'].toString().trim();
@@ -959,6 +976,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
 
     return _ProjectSummary(
       id: projectId,
+      projectCode: projectCode,
       name: name,
       clientName: clientName,
       status: status,
@@ -1185,6 +1203,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                         builder: (_) => CreateProjectPage(
                           projectToEdit: ProjectModel(
                             id: summary.id,
+                            projectCode: summary.projectCode,
                             name: summary.name,
                             clientName: summary.clientName,
                             status: summary.status,
@@ -2136,6 +2155,7 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
                           builder: (_) => CreateProjectPage(
                             projectToEdit: ProjectModel(
                               id: summary.id,
+                              projectCode: summary.projectCode,
                               name: summary.name,
                               clientName: summary.clientName,
                               status: summary.status,
@@ -2172,6 +2192,208 @@ class _TimeMapCalendarScreenState extends State<TimeMapCalendarScreen>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildProjectRosterTab(AppTokens t) {
+    final q = _projectNumberQuery.trim().toLowerCase();
+    final filteredOptions = _projectOptions.where((p) {
+      if (_selectedProjectId != 0 && p.id != _selectedProjectId) return false;
+      if (q.isEmpty) return true;
+      final code = (p.projectCode ?? '').toLowerCase();
+      return code.contains(q) ||
+          '${p.id}' == q ||
+          '#${p.id}'.contains(q) ||
+          p.name.toLowerCase().contains(q) ||
+          p.clientName.toLowerCase().contains(q);
+    }).toList();
+
+    final intFmt = NumberFormat('#,##0');
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _buildProjectFilterField(t),
+        const SizedBox(height: 8),
+        Container(
+          decoration: BoxDecoration(
+            color: t.surface,
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            boxShadow: t.cardShadow,
+          ),
+          child: TextField(
+            controller: _projectNumberController,
+            style: AppText.body.copyWith(color: t.textPrimary),
+            decoration: InputDecoration(
+              fillColor: t.surface,
+              hintText: 'Filter by project number (e.g. IML-2026-001 or #10)',
+              prefixIcon: Icon(Icons.tag_rounded, size: 20, color: t.textMuted),
+              suffixIcon: _projectNumberQuery.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.clear_rounded, size: 18),
+                      tooltip: 'Clear project number filter',
+                      onPressed: () {
+                        _projectNumberController.clear();
+                        setState(() => _projectNumberQuery = '');
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (v) => setState(() => _projectNumberQuery = v),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (filteredOptions.isEmpty)
+          EmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'No matching projects',
+            description: 'Clear the project number or dropdown filter to view all project rosters.',
+            actionLabel: 'Clear filters',
+            onAction: () {
+              _projectNumberController.clear();
+              setState(() {
+                _projectNumberQuery = '';
+                _selectedProjectId = 0;
+              });
+            },
+          )
+        else ...[
+          for (final opt in filteredOptions) ...[
+            Builder(
+              builder: (_) {
+                final summary = _computeProjectSummary(opt.id, fallbackName: opt.name);
+                if (summary == null) return const SizedBox.shrink();
+                final hoursStr = summary.totalHours == summary.totalHours.roundToDouble()
+                    ? intFmt.format(summary.totalHours.round())
+                    : NumberFormat('#,##0.0').format(summary.totalHours);
+                final codeLabel = (summary.projectCode?.isNotEmpty ?? false)
+                    ? summary.projectCode!
+                    : '#${summary.id}';
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
+                                      StatusBadge(label: codeLabel, variant: StatusVariant.info),
+                                      StatusBadge.fromStatus(summary.status),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    summary.name,
+                                    style: AppText.title.copyWith(color: t.textPrimary),
+                                    softWrap: true,
+                                  ),
+                                  Text(
+                                    '${summary.clientName.isNotEmpty ? "${summary.clientName} · " : ""}${_formatDateSpan(summary.firstDate, summary.lastDate)}',
+                                    style: AppText.caption.copyWith(color: t.textMuted),
+                                    softWrap: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            _MetricPill(
+                              label: '${summary.promoters.length} promoters',
+                              icon: Icons.people_outline_rounded,
+                            ),
+                            _MetricPill(
+                              label: '${summary.stores.length} stores',
+                              icon: Icons.storefront_outlined,
+                            ),
+                            _MetricPill(
+                              label: '${intFmt.format(summary.shiftCount)} shifts',
+                              icon: Icons.event_note_outlined,
+                            ),
+                            _MetricPill(
+                              label: '$hoursStr hrs',
+                              icon: Icons.schedule_rounded,
+                            ),
+                          ],
+                        ),
+                        if (summary.promoters.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          _ExpandableAssignmentList(
+                            nounSingular: 'promoter',
+                            nounPlural: 'promoters',
+                            items: [
+                              for (final p in summary.promoters)
+                                _AssignmentDisplayItem(
+                                  title: p.name,
+                                  shiftTime: '${p.shiftCount} shifts · ${p.storeNames.length} store${p.storeNames.length == 1 ? '' : 's'}',
+                                  dateCount: p.byStore.values
+                                      .expand((s) => s.dates)
+                                      .toSet()
+                                      .length,
+                                  dateRuns: _formatActiveDateRuns(
+                                    p.byStore.values.expand((s) => s.dates).toSet().toList()..sort(),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: AppButton.secondary(
+                                label: 'Open Matrix',
+                                icon: Icons.grid_on_rounded,
+                                height: 42,
+                                singleLine: true,
+                                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 8),
+                                onPressed: () {
+                                  setState(() {
+                                    _selectedProjectId = summary.id;
+                                    _tabController.animateTo(1);
+                                  });
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: AppButton.secondary(
+                                label: 'Full details',
+                                icon: Icons.open_in_new_rounded,
+                                height: 42,
+                                singleLine: true,
+                                padding: const EdgeInsetsDirectional.symmetric(horizontal: 8, vertical: 8),
+                                onPressed: () => _showProjectDetailsSheet(
+                                  summary.id,
+                                  fallbackName: summary.name,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ],
+      ],
     );
   }
 
@@ -2275,6 +2497,7 @@ class _CalendarBucket {
 
 class _ProjectOption {
   final int id;
+  final String? projectCode;
   final String name;
   final String clientName;
   final String status;
@@ -2282,6 +2505,7 @@ class _ProjectOption {
 
   _ProjectOption({
     required this.id,
+    this.projectCode,
     required this.name,
     required this.clientName,
     required this.status,
@@ -2291,6 +2515,7 @@ class _ProjectOption {
 
 class _ProjectSummary {
   final int id;
+  final String? projectCode;
   final String name;
   final String clientName;
   final String status;
@@ -2306,6 +2531,7 @@ class _ProjectSummary {
 
   const _ProjectSummary({
     required this.id,
+    this.projectCode,
     required this.name,
     required this.clientName,
     required this.status,

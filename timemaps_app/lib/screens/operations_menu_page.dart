@@ -9,6 +9,7 @@ import 'create_promoter_page.dart';
 import 'create_schedule_page.dart';
 import 'create_store_page.dart';
 import 'promoter_audit_page.dart';
+import 'supervisor_monitoring_screen.dart';
 
 class OperationsMenuPage extends StatelessWidget {
   const OperationsMenuPage({super.key});
@@ -72,6 +73,16 @@ class OperationsMenuPage extends StatelessWidget {
                 title: 'Security Badge & Gate Pass',
                 subtitle: 'Apply for hypermarket security entry permits',
                 onTap: () => _open(context, () => const CreateBadgePage()),
+              ),
+              _MenuRow(
+                icon: Icons.supervisor_account_rounded,
+                color: t.accent,
+                title: 'Supervisor Monitoring',
+                subtitle: 'Track supervisor stores, check-ins, audits, and pending tasks',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const SupervisorMonitoringScreen()),
+                ),
               ),
               _MenuRow(
                 icon: Icons.star_rounded,

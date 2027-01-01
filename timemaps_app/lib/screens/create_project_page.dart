@@ -23,6 +23,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
   static const List<String> _statuses = ['ACTIVE', 'PLANNING', 'COMPLETED'];
 
   final _nameController = TextEditingController();
+  final _codeController = TextEditingController();
   List<ProjectModel> _existingProjects = [];
   ProjectModel? _editingProject;
   String _selectedStatus = 'ACTIVE';
@@ -91,6 +92,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
     void update() {
       _editingProject = project;
       _nameController.text = project.name;
+      _codeController.text = project.projectCode ?? '';
       _selectedClient = project.clientName;
       if (project.clientName.trim().isNotEmpty && !_clients.contains(project.clientName.trim())) {
         _clients = {..._clients, project.clientName.trim()}.toList()..sort();
@@ -136,6 +138,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
     setState(() {
       _editingProject = null;
       _nameController.clear();
+      _codeController.clear();
       _selectedClient = '';
       _selectedStatus = 'ACTIVE';
       _useCustomDates = false;
@@ -154,6 +157,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
   @override
   void dispose() {
     _nameController.dispose();
+    _codeController.dispose();
     super.dispose();
   }
 
@@ -210,8 +214,12 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
 
   String _projectSubtitle(ProjectModel p, {bool includeId = false}) {
     final parts = <String>[];
+    if (p.projectCode?.isNotEmpty == true) {
+      parts.add(p.projectCode!);
+    } else if (includeId) {
+      parts.add('#${p.id}');
+    }
     if (p.clientName.trim().isNotEmpty) parts.add(p.clientName.trim());
-    if (includeId) parts.add('#${p.id}');
     if (p.activeDates.isNotEmpty) {
       parts.add('${p.activeDates.length} custom date${p.activeDates.length == 1 ? '' : 's'}');
     } else if (p.startDate != null && p.endDate != null) {
@@ -257,12 +265,15 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
     }
 
     final isEditing = _editingProject != null;
+    final cleanCode = _codeController.text.trim();
     setState(() => _isSaving = true);
     final project = isEditing
         ? await ApiService.updateProject(
             projectId: _editingProject!.id,
             name: name,
             clientName: client,
+            projectCode: cleanCode,
+            clearProjectCode: cleanCode.isEmpty,
             startDate: apiStart,
             endDate: apiEnd,
             activeDates: _useCustomDates ? sortedCustomDates : null,
@@ -272,6 +283,7 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
         : await ApiService.createProject(
             name: name,
             clientName: client,
+            projectCode: cleanCode.isEmpty ? null : cleanCode,
             startDate: apiStart,
             endDate: apiEnd,
             activeDates: _useCustomDates ? sortedCustomDates : null,
@@ -504,6 +516,13 @@ class _CreateProjectPageState extends State<CreateProjectPage> {
                   onChanged: (_) {
                     if (_nameError != null) setState(() => _nameError = null);
                   },
+                ),
+                const SizedBox(height: 14),
+                AppTextField(
+                  controller: _codeController,
+                  label: 'Project number / code (optional)',
+                  hint: 'e.g. IML-2026-014',
+                  isMono: true,
                 ),
                 const SizedBox(height: 14),
                 SearchableSelectField<String>(

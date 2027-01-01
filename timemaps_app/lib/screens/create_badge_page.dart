@@ -35,6 +35,7 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
   ];
 
   static const List<String> _statusOptions = [
+    'Pending from Recruitment',
     'Documents ready for collection',
     'Submitted',
     'Pending with HR',
@@ -55,7 +56,7 @@ class _CreateBadgePageState extends State<CreateBadgePage> {
   ProjectModel? _selectedProject;
   StoreModel? _selectedStore;
   String _selectedEmirate = 'Dubai';
-  String _selectedStatus = 'Documents ready for collection';
+  String _selectedStatus = 'Pending from Recruitment';
   bool _isLoading = true;
   bool _isSaving = false;
   String? _loadError;

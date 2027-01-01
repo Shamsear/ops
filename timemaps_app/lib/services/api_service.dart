@@ -37,6 +37,8 @@ class ApiService {
   static final ValueNotifier<int> storesVersion = ValueNotifier<int>(0);
   static final ValueNotifier<int> badgesVersion = ValueNotifier<int>(0);
   static final ValueNotifier<int> masterDataVersion = ValueNotifier<int>(0);
+  static final ValueNotifier<int> evaluationsVersion = ValueNotifier<int>(0);
+  static final ValueNotifier<int> replacementsVersion = ValueNotifier<int>(0);
 
   static List<StoreModel>? _cachedStores;
   static DateTime? _cachedStoresAt;
@@ -53,6 +55,8 @@ class ApiService {
   }
   static void _bumpBadges() => badgesVersion.value++;
   static void _bumpMasterData() => masterDataVersion.value++;
+  static void _bumpEvaluations() => evaluationsVersion.value++;
+  static void _bumpReplacements() => replacementsVersion.value++;
 
   static String? authToken;
   static UserModel? currentUser;
@@ -156,6 +160,7 @@ class ApiService {
   static Future<ProjectModel?> createProject({
     required String name,
     required String clientName,
+    String? projectCode,
     required String startDate,
     required String endDate,
     List<String>? activeDates,
@@ -171,11 +176,13 @@ class ApiService {
         : null;
     final effectiveStart = normalizedActive != null ? normalizedActive.first : startDate;
     final effectiveEnd = normalizedActive != null ? normalizedActive.last : endDate;
+    final cleanCode = projectCode?.trim();
 
     if (isPreviewMode) {
       final created = DemoData.createProject(
         name: name,
         clientName: clientName,
+        projectCode: (cleanCode != null && cleanCode.isNotEmpty) ? cleanCode : null,
         startDate: effectiveStart,
         endDate: effectiveEnd,
         activeDates: normalizedActive,
@@ -191,6 +198,7 @@ class ApiService {
         body: jsonEncode({
           'name': name,
           'client_name': clientName,
+          if (cleanCode != null && cleanCode.isNotEmpty) 'project_code': cleanCode,
           'start_date': effectiveStart,
           'end_date': effectiveEnd,
           if (normalizedActive != null) 'active_dates': normalizedActive,
@@ -213,6 +221,8 @@ class ApiService {
     required int projectId,
     String? name,
     String? clientName,
+    String? projectCode,
+    bool clearProjectCode = false,
     String? startDate,
     String? endDate,
     List<String>? activeDates,
@@ -229,12 +239,15 @@ class ApiService {
         : null;
     final effectiveStart = normalizedActive != null ? normalizedActive.first : startDate;
     final effectiveEnd = normalizedActive != null ? normalizedActive.last : endDate;
+    final cleanCode = projectCode?.trim();
 
     if (isPreviewMode) {
       final updated = DemoData.updateProject(
         projectId: projectId,
         name: name,
         clientName: clientName,
+        projectCode: cleanCode,
+        clearProjectCode: clearProjectCode,
         startDate: effectiveStart,
         endDate: effectiveEnd,
         activeDates: normalizedActive,
@@ -251,6 +264,10 @@ class ApiService {
       final payload = <String, dynamic>{
         if (name != null) 'name': name,
         if (clientName != null) 'client_name': clientName,
+        if (clearProjectCode)
+          'project_code': null
+        else if (cleanCode != null)
+          'project_code': cleanCode.isEmpty ? null : cleanCode,
         if (effectiveStart != null) 'start_date': effectiveStart,
         if (effectiveEnd != null) 'end_date': effectiveEnd,
         if (clearActiveDates)
@@ -527,7 +544,7 @@ class ApiService {
     try {
       // Fire all 3 dashboard queries concurrently over the pooled HTTP client.
       final schedUrl =
-          '$baseUrl/timemap_schedules?shift_date=eq.$queryDate&select=*,stores(id,store_name,retailer,emirate,branch_code,contact_phone),projects(id,name),promoters(id,name,phone),users(id,name,phone)';
+          '$baseUrl/timemap_schedules?shift_date=eq.$queryDate&select=*,stores(id,store_name,retailer,emirate,branch_code,contact_phone),projects(id,name,project_code),promoters(id,name,phone),users!timemap_schedules_supervisor_id_fkey(id,name,phone)';
       final dropsUrl =
           '$baseUrl/logistics_drops?scheduled_drop_date=eq.$queryDate&status=eq.PENDING&select=id,stores(emirate)';
       final colUrl =
@@ -617,6 +634,7 @@ class ApiService {
         if (!pMap.containsKey(pKey)) {
           pMap[pKey] = {
             'project_id': pId,
+            'project_code': projData['project_code'],
             'project_name': pName,
             'promoters': <Map<String, dynamic>>[],
           };
@@ -635,6 +653,10 @@ class ApiService {
             'end_time': s['end_time'] ?? '18:00:00',
             'break_timings': s['break_timings'],
             'status': s['status'] ?? 'SCHEDULED',
+            'promoter_reached': s['promoter_reached'] == true,
+            'reached_at': s['reached_at'],
+            'reached_by': s['reached_by'],
+            'arrival_note': s['arrival_note'],
           });
         }
       }
@@ -891,7 +913,7 @@ class ApiService {
     }
     try {
       String url =
-          '$baseUrl/store_badges?select=*,stores(store_name,retailer,emirate,customer_code),projects(name)&order=created_at.desc';
+          '$baseUrl/store_badges?select=*,stores(store_name,retailer,emirate,customer_code),projects(name,project_code)&order=created_at.desc';
       if (storeId != null) url += '&store_id=eq.$storeId';
       if (projectId != null) url += '&project_id=eq.$projectId';
       if (status != null && status != 'All') url += '&status=eq.${Uri.encodeComponent(status)}';
@@ -910,6 +932,7 @@ class ApiService {
             promoterName: item['promoter_name'] as String? ?? 'Promoter',
             promoterId: item['promoter_id'] as int?,
             projectId: item['project_id'] as int? ?? 1,
+            projectCode: p['project_code']?.toString(),
             projectName: p['name'] as String? ?? 'Campaign',
             storeId: item['store_id'] as int? ?? 1,
             storeName: s['store_name'] as String? ?? 'Store',
@@ -1294,7 +1317,7 @@ class ApiService {
     String? feedback,
   }) async {
     if (isPreviewMode) {
-      return DemoData.submitEvaluation(
+      final ok = DemoData.submitEvaluation(
         projectId: projectId,
         storeId: storeId,
         promoterId: promoterId,
@@ -1305,6 +1328,8 @@ class ApiService {
         punctuality: punctuality,
         feedback: feedback,
       );
+      if (ok) _bumpEvaluations();
+      return ok;
     }
     try {
       final overall = (grooming + pitch + engagement + punctuality) / 4.0;
@@ -1325,11 +1350,400 @@ class ApiService {
           'feedback_notes': feedback,
         }),
       ).timeout(_timeout);
-      return res.statusCode == 201;
+      if (res.statusCode == 201) {
+        _bumpEvaluations();
+        return true;
+      }
+      return false;
     } catch (e) {
       if (kDebugMode) debugPrint('Submit evaluation error: $e');
       return false;
     }
+  }
+
+  static Future<List<EvaluationModel>> getEvaluationModels({
+    int? projectId,
+    int? storeId,
+    int? supervisorId,
+    String? visitDate,
+  }) async {
+    if (isPreviewMode) {
+      return DemoData.getEvaluationModels(
+        projectId: projectId,
+        storeId: storeId,
+        supervisorId: supervisorId,
+        visitDate: visitDate,
+      );
+    }
+    try {
+      String url =
+          '$baseUrl/store_evaluations?select=*,stores(store_name),projects(name),promoters(name),users(name)&order=created_at.desc';
+      if (projectId != null) url += '&project_id=eq.$projectId';
+      if (storeId != null) url += '&store_id=eq.$storeId';
+      if (supervisorId != null) url += '&supervisor_id=eq.$supervisorId';
+      if (visitDate != null) url += '&visit_date=eq.$visitDate';
+
+      final res = await _http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(res.body);
+        return list
+            .map((item) => EvaluationModel.fromJson(item as Map<String, dynamic>))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) debugPrint('Get evaluation models error: $e');
+      return [];
+    }
+  }
+
+  static Future<bool> markPromoterReached({
+    required int scheduleId,
+    required bool reached,
+    int? reachedBy,
+    String? arrivalNote,
+  }) async {
+    if (isPreviewMode) {
+      final ok = DemoData.markPromoterReached(
+        scheduleId: scheduleId,
+        reached: reached,
+        reachedBy: reachedBy,
+        arrivalNote: arrivalNote,
+      );
+      if (ok) _bumpSchedules();
+      return ok;
+    }
+    try {
+      final res = await _http.patch(
+        Uri.parse('$baseUrl/timemap_schedules?id=eq.$scheduleId'),
+        headers: writeHeaders,
+        body: jsonEncode({
+          'promoter_reached': reached,
+          'reached_at': reached ? DateTime.now().toIso8601String() : null,
+          'reached_by': reached ? reachedBy : null,
+          if (arrivalNote != null) 'arrival_note': arrivalNote,
+        }),
+      ).timeout(_timeout);
+      if (res.statusCode == 200) {
+        _bumpSchedules();
+        return true;
+      }
+      return false;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Mark promoter reached error: $e');
+      return false;
+    }
+  }
+
+  static Future<List<StoreDailyStatusModel>> getStoreDailyStatuses({
+    String? date,
+    int? projectId,
+    int? storeId,
+  }) async {
+    if (isPreviewMode) {
+      return DemoData.getStoreDailyStatuses(
+        date: date,
+        projectId: projectId,
+        storeId: storeId,
+      );
+    }
+    try {
+      String url = '$baseUrl/store_daily_status?select=*&order=updated_at.desc';
+      if (date != null) url += '&shift_date=eq.$date';
+      if (projectId != null) url += '&project_id=eq.$projectId';
+      if (storeId != null) url += '&store_id=eq.$storeId';
+      final res = await _http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(res.body);
+        return list
+            .map((e) => StoreDailyStatusModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) debugPrint('Get store daily statuses error: $e');
+      return [];
+    }
+  }
+
+  static Future<StoreDailyStatusModel?> upsertStoreDailyStatus({
+    required int projectId,
+    required int storeId,
+    required String shiftDate,
+    required String status,
+    String? notes,
+    int? updatedBy,
+  }) async {
+    final norm = status.trim().toUpperCase();
+    if (isPreviewMode) {
+      final res = DemoData.upsertStoreDailyStatus(
+        projectId: projectId,
+        storeId: storeId,
+        shiftDate: shiftDate,
+        status: norm,
+        notes: notes,
+        updatedBy: updatedBy,
+      );
+      _bumpSchedules();
+      return res;
+    }
+    try {
+      final res = await _http.post(
+        Uri.parse('$baseUrl/store_daily_status?on_conflict=project_id,store_id,shift_date'),
+        headers: {
+          ...headers,
+          'Prefer': 'resolution=merge-duplicates,return=representation',
+        },
+        body: jsonEncode({
+          'project_id': projectId,
+          'store_id': storeId,
+          'shift_date': shiftDate,
+          'status': norm,
+          'is_live': norm == 'LIVE',
+          'notes': notes?.trim().isEmpty == true ? null : notes?.trim(),
+          if (updatedBy != null) 'updated_by': updatedBy,
+          'updated_at': DateTime.now().toIso8601String(),
+        }),
+      ).timeout(_timeout);
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final List<dynamic> list = jsonDecode(res.body);
+        if (list.isNotEmpty) {
+          _bumpSchedules();
+          return StoreDailyStatusModel.fromJson(list.first as Map<String, dynamic>);
+        }
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Upsert store daily status error: $e');
+      return null;
+    }
+  }
+
+  static Future<ProjectAssignmentStats> getProjectAssignmentStats() async {
+    if (isPreviewMode) return DemoData.getProjectAssignmentStats();
+    final storesByProj = <int, Set<int>>{};
+    final promsByProj = <int, Set<int>>{};
+    try {
+      int offset = 0;
+      while (true) {
+        final url =
+            '$baseUrl/timemap_schedules?select=project_id,store_id,promoter_id&order=id.asc&limit=$_pageSize&offset=$offset';
+        final res = await _http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+        if (res.statusCode != 200) break;
+        final List<dynamic> list = jsonDecode(res.body);
+        for (final item in list) {
+          final pId = (item['project_id'] as num?)?.toInt() ?? 0;
+          if (pId <= 0) continue;
+          final stId = (item['store_id'] as num?)?.toInt() ?? 0;
+          final prId = (item['promoter_id'] as num?)?.toInt() ?? 0;
+          if (stId > 0) storesByProj.putIfAbsent(pId, () => <int>{}).add(stId);
+          if (prId > 0) promsByProj.putIfAbsent(pId, () => <int>{}).add(prId);
+        }
+        if (list.length < _pageSize) break;
+        offset += _pageSize;
+      }
+    } catch (e) {
+      if (kDebugMode) debugPrint('Get project assignment stats error: $e');
+    }
+    return ProjectAssignmentStats(
+      storeIdsByProject: storesByProj,
+      promoterIdsByProject: promsByProj,
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> getSupervisorAssignments({
+    required int supervisorId,
+    String? startDate,
+    String? endDate,
+  }) async {
+    if (isPreviewMode) {
+      return DemoData.getSupervisorAssignments(
+        supervisorId: supervisorId,
+        startDate: startDate,
+        endDate: endDate,
+      );
+    }
+    try {
+      String url =
+          '$baseUrl/timemap_schedules?supervisor_id=eq.$supervisorId&select=*,stores(id,store_name,retailer,emirate),projects(id,name,project_code,client_name),promoters(id,name,phone)&order=shift_date.asc,start_time.asc';
+      if (startDate != null) url += '&shift_date=gte.$startDate';
+      if (endDate != null) url += '&shift_date=lte.$endDate';
+      final res = await _http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(res.body);
+        return list.cast<Map<String, dynamic>>();
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) debugPrint('Get supervisor assignments error: $e');
+      return [];
+    }
+  }
+
+  static Future<List<PromoterReplacementModel>> getReplacements({
+    int? projectId,
+    int? storeId,
+    String? phase,
+  }) async {
+    if (isPreviewMode) {
+      return DemoData.getReplacements(
+        projectId: projectId,
+        storeId: storeId,
+        phase: phase,
+      );
+    }
+    try {
+      String url =
+          '$baseUrl/promoter_replacements?select=*,stores(store_name,emirate),projects(name,project_code)&order=created_at.desc';
+      if (projectId != null) url += '&project_id=eq.$projectId';
+      if (storeId != null) url += '&store_id=eq.$storeId';
+      if (phase != null && phase != 'ALL') {
+        url += '&replacement_phase=eq.${Uri.encodeComponent(phase)}';
+      }
+      final res = await _http.get(Uri.parse(url), headers: headers).timeout(_timeout);
+      if (res.statusCode == 200) {
+        final List<dynamic> list = jsonDecode(res.body);
+        return list
+            .map((e) => PromoterReplacementModel.fromJson(e as Map<String, dynamic>))
+            .toList();
+      }
+      throw ApiException('Unable to load replacements (HTTP ${res.statusCode}).');
+    } on ApiException {
+      rethrow;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Get replacements error: $e');
+      throw const ApiException('Cannot reach operations server to load replacements.');
+    }
+  }
+
+  static Future<PromoterReplacementModel?> createReplacement({
+    required int projectId,
+    required int storeId,
+    int? oldPromoterId,
+    required String oldPromoterName,
+    int? newPromoterId,
+    required String newPromoterName,
+    required String replacementPhase,
+    required String effectiveDate,
+    String? reason,
+    bool swapFutureShifts = true,
+    bool createBadgePass = false,
+    int? replacedByUserId,
+    String? replacedByName,
+  }) async {
+    if (isPreviewMode) {
+      final rec = DemoData.createReplacement(
+        projectId: projectId,
+        storeId: storeId,
+        oldPromoterId: oldPromoterId,
+        oldPromoterName: oldPromoterName,
+        newPromoterId: newPromoterId,
+        newPromoterName: newPromoterName,
+        replacementPhase: replacementPhase,
+        effectiveDate: effectiveDate,
+        reason: reason,
+        swapFutureShifts: swapFutureShifts,
+        createBadgePass: createBadgePass,
+        replacedByUserId: replacedByUserId,
+        replacedByName: replacedByName,
+      );
+      _bumpReplacements();
+      if (rec.shiftsUpdatedCount > 0) _bumpSchedules();
+      if (createBadgePass) _bumpBadges();
+      return rec;
+    }
+    try {
+      int updatedShiftsCount = 0;
+      if (swapFutureShifts && oldPromoterId != null && newPromoterId != null) {
+        final swapUrl =
+            '$baseUrl/timemap_schedules?project_id=eq.$projectId&store_id=eq.$storeId&promoter_id=eq.$oldPromoterId&shift_date=gte.$effectiveDate';
+        final swapRes = await _http.patch(
+          Uri.parse(swapUrl),
+          headers: writeHeaders,
+          body: jsonEncode({'promoter_id': newPromoterId}),
+        ).timeout(_timeout);
+        if (swapRes.statusCode == 200) {
+          final List<dynamic> updatedRows = jsonDecode(swapRes.body);
+          updatedShiftsCount = updatedRows.length;
+        }
+      }
+
+      int? createdBadgeId;
+      if (createBadgePass) {
+        String emirate = 'Dubai';
+        try {
+          final stores = await getStores();
+          final matched = stores.where((s) => s.id == storeId).firstOrNull;
+          if (matched != null && matched.emirate.trim().isNotEmpty) {
+            emirate = matched.emirate;
+          }
+        } catch (_) {}
+        final badge = await createBadge(
+          promoterName: newPromoterName,
+          promoterId: newPromoterId,
+          projectId: projectId,
+          storeId: storeId,
+          emirate: emirate,
+          status: 'Pending from Recruitment',
+          submittedBy: replacedByName ?? currentUser?.name ?? 'Operations',
+          notes: 'Replacement for $oldPromoterName ($effectiveDate).',
+        );
+        createdBadgeId = badge?.id;
+      }
+
+      final res = await _http.post(
+        Uri.parse(
+          '$baseUrl/promoter_replacements?select=*,stores(store_name,emirate),projects(name,project_code)',
+        ),
+        headers: writeHeaders,
+        body: jsonEncode({
+          'project_id': projectId,
+          'store_id': storeId,
+          'old_promoter_id': oldPromoterId,
+          'old_promoter_name': oldPromoterName,
+          'new_promoter_id': newPromoterId,
+          'new_promoter_name': newPromoterName,
+          'replacement_phase': replacementPhase,
+          'effective_date': effectiveDate,
+          'reason': reason?.trim().isEmpty == true ? null : reason?.trim(),
+          'shifts_updated_count': updatedShiftsCount,
+          'badge_id': createdBadgeId,
+          if (replacedByUserId != null) 'replaced_by_user_id': replacedByUserId,
+          'replaced_by_name': replacedByName ?? currentUser?.name ?? 'Operations',
+        }),
+      ).timeout(_timeout);
+      if (res.statusCode == 201) {
+        final List<dynamic> list = jsonDecode(res.body);
+        _bumpReplacements();
+        if (updatedShiftsCount > 0) _bumpSchedules();
+        if (list.isNotEmpty) {
+          return PromoterReplacementModel.fromJson(list.first as Map<String, dynamic>);
+        }
+      }
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('Create replacement error: $e');
+      return null;
+    }
+  }
+
+  static Future<Map<String, dynamic>> getMonitoringSnapshot({required String date}) async {
+    final results = await Future.wait([
+      getSupervisors(),
+      getLiveDashboard(date: date),
+      getStoreDailyStatuses(date: date),
+      getEvaluationModels(visitDate: date),
+      getDrops(date: date),
+      getCollections(date: date),
+    ]);
+    return {
+      'supervisors': results[0] as List<UserModel>,
+      'live_stores': ((results[1] as Map<String, dynamic>)['live_stores'] as List<LiveStoreHub>?) ?? <LiveStoreHub>[],
+      'daily_statuses': results[2] as List<StoreDailyStatusModel>,
+      'evaluations': results[3] as List<EvaluationModel>,
+      'drops': results[4] as List<LogisticsDropItem>,
+      'collections': results[5] as List<LogisticsCollectionItem>,
+    };
   }
 
   static Future<List<Map<String, dynamic>>> getEvaluations({int? projectId, int? storeId}) async {
@@ -1402,7 +1816,7 @@ class ApiService {
       if (chain != null && chain != 'All') storesUrl += '&chain=eq.${Uri.encodeComponent(chain)}';
 
       String shiftsBaseUrl =
-          '$baseUrl/timemap_schedules?select=*,promoters(name,phone),projects(id,name,client_name,status,start_date,end_date,active_dates)&order=shift_date.asc,id.asc';
+          '$baseUrl/timemap_schedules?select=*,promoters(name,phone),projects(id,project_code,name,client_name,status,start_date,end_date,active_dates)&order=shift_date.asc,id.asc';
       if (projectId != null) shiftsBaseUrl += '&project_id=eq.$projectId';
 
       // Fetch stores and the first shifts page concurrently instead of sequentially.

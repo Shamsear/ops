@@ -51,6 +51,8 @@ class DemoData {
   static late List<LogisticsCollectionItem> _collections;
   static late List<Map<String, dynamic>> _shifts;
   static late List<Map<String, dynamic>> _evaluations;
+  static late Map<String, StoreDailyStatusModel> _dailyStatuses;
+  static late List<PromoterReplacementModel> _replacements;
 
   static String _fmtDate(DateTime d) => DateFormat('yyyy-MM-dd').format(d);
 
@@ -61,9 +63,27 @@ class DemoData {
     final today = DateTime(now.year, now.month, now.day);
 
     _projects = [
-      ProjectModel(id: 1, name: 'Sadia Frozen Foods Roadshow', clientName: 'BRF Middle East', status: 'ACTIVE'),
-      ProjectModel(id: 2, name: 'Almarai Dairy Sampling', clientName: 'Almarai', status: 'ACTIVE'),
-      ProjectModel(id: 3, name: 'Nespresso Mall Activation', clientName: 'Nestle UAE', status: 'ACTIVE'),
+      ProjectModel(
+        id: 1,
+        projectCode: 'IML-2026-001',
+        name: 'Sadia Frozen Foods Roadshow',
+        clientName: 'BRF Middle East',
+        status: 'ACTIVE',
+      ),
+      ProjectModel(
+        id: 2,
+        projectCode: 'IML-2026-002',
+        name: 'Almarai Dairy Sampling',
+        clientName: 'Almarai',
+        status: 'ACTIVE',
+      ),
+      ProjectModel(
+        id: 3,
+        projectCode: 'IML-2026-003',
+        name: 'Nespresso Mall Activation',
+        clientName: 'Nestle UAE',
+        status: 'ACTIVE',
+      ),
     ];
 
     _stores = [
@@ -269,6 +289,7 @@ class DemoData {
         promoterName: 'Lina Haddad',
         promoterId: 6,
         projectId: 3,
+        projectCode: 'IML-2026-003',
         projectName: 'Nespresso Mall Activation',
         storeId: 7,
         storeName: 'Nesto Hypermarket - Al Nuaimiya',
@@ -278,6 +299,22 @@ class DemoData {
         submittedBy: 'Jasheer Kanhirathil',
         notes: 'Expired food hygiene certificate — resubmission needed.',
         createdAt: today.subtract(const Duration(days: 4)).toIso8601String(),
+      ),
+      BadgeModel(
+        id: 7,
+        promoterName: 'Nadia Karim',
+        promoterId: null,
+        projectId: 1,
+        projectCode: 'IML-2026-001',
+        projectName: 'Sadia Frozen Foods Roadshow',
+        storeId: 1,
+        storeName: 'Lulu Hypermarket - Al Barsha',
+        retailer: 'Lulu Hypermarket',
+        emirate: 'Dubai',
+        status: 'Pending from Recruitment',
+        submittedBy: 'Operations Director',
+        notes: 'Awaiting Emirates ID & food hygiene card from Recruitment.',
+        createdAt: today.toIso8601String(),
       ),
     ];
 
@@ -350,6 +387,41 @@ class DemoData {
 
     _shifts = [];
     _evaluations = [];
+    _dailyStatuses = {
+      '1_1_$todayStr': StoreDailyStatusModel(
+        id: _nextId++,
+        projectId: 1,
+        storeId: 1,
+        shiftDate: todayStr,
+        status: 'LIVE',
+        isLive: true,
+        notes: 'Stand set up on time near frozen aisle.',
+        updatedBy: 2,
+        updatedAt: DateTime.now().toIso8601String(),
+      ),
+    };
+    _replacements = [
+      PromoterReplacementModel(
+        id: _nextId++,
+        projectId: 1,
+        projectCode: 'IML-2026-001',
+        projectName: 'Sadia Frozen Foods Roadshow',
+        storeId: 1,
+        storeName: 'Lulu Hypermarket - Al Barsha',
+        emirate: 'Dubai',
+        oldPromoterId: 5,
+        oldPromoterName: 'Neha Verma',
+        newPromoterId: 1,
+        newPromoterName: 'Sony Mathew',
+        replacementPhase: 'BEFORE_START',
+        effectiveDate: todayStr,
+        reason: 'Promoter reassigned to Sharjah launch.',
+        shiftsUpdatedCount: 3,
+        replacedByUserId: 1,
+        replacedByName: 'Operations Director',
+        createdAt: today.subtract(const Duration(days: 1)).toIso8601String(),
+      ),
+    ];
 
     for (int offset = -3; offset <= 10; offset++) {
       final dateStr = _fmtDate(today.add(Duration(days: offset)));
@@ -439,6 +511,7 @@ class DemoData {
   static ProjectModel createProject({
     required String name,
     required String clientName,
+    String? projectCode,
     String? startDate,
     String? endDate,
     List<String>? activeDates,
@@ -447,6 +520,7 @@ class DemoData {
     ensureSeeded();
     final p = ProjectModel(
       id: _nextId++,
+      projectCode: (projectCode?.trim().isNotEmpty ?? false) ? projectCode!.trim() : null,
       name: name,
       clientName: clientName,
       status: status,
@@ -462,6 +536,8 @@ class DemoData {
     required int projectId,
     String? name,
     String? clientName,
+    String? projectCode,
+    bool clearProjectCode = false,
     String? startDate,
     String? endDate,
     List<String>? activeDates,
@@ -474,6 +550,11 @@ class DemoData {
     final curr = _projects[idx];
     final updated = ProjectModel(
       id: curr.id,
+      projectCode: clearProjectCode
+          ? null
+          : (projectCode != null
+              ? (projectCode.trim().isEmpty ? null : projectCode.trim())
+              : curr.projectCode),
       name: name ?? curr.name,
       clientName: clientName ?? curr.clientName,
       status: status ?? curr.status,
@@ -644,6 +725,7 @@ class DemoData {
       final pId = proj?.id ?? 1;
       pMap.putIfAbsent(pId, () => {
             'project_id': pId,
+            'project_code': proj?.projectCode,
             'project_name': proj?.name ?? 'Campaign',
             'promoters': <Map<String, dynamic>>[],
           });
@@ -657,6 +739,10 @@ class DemoData {
         'end_time': s['end_time'] ?? '18:00:00',
         'break_timings': s['break_timings'],
         'status': s['status'] ?? 'SCHEDULED',
+        'promoter_reached': s['promoter_reached'] == true,
+        'reached_at': s['reached_at'],
+        'reached_by': s['reached_by'],
+        'arrival_note': s['arrival_note'],
       });
     }
 
@@ -777,6 +863,7 @@ class DemoData {
       promoterName: promoterName,
       promoterId: promoterId,
       projectId: projectId,
+      projectCode: proj?.projectCode,
       projectName: proj?.name ?? 'Campaign',
       storeId: storeId,
       storeName: store?.storeName ?? 'Store',
@@ -809,6 +896,7 @@ class DemoData {
       promoterName: old.promoterName,
       promoterId: old.promoterId,
       projectId: old.projectId,
+      projectCode: old.projectCode,
       projectName: old.projectName,
       storeId: old.storeId,
       storeName: old.storeName,
@@ -955,17 +1043,263 @@ class DemoData {
   }) {
     ensureSeeded();
     final overall = (grooming + pitch + engagement + punctuality) / 4.0;
-    _evaluations.add({
+    final store = _stores.where((s) => s.id == storeId).firstOrNull;
+    final proj = _projects.where((p) => p.id == projectId).firstOrNull;
+    final prom = _promoters.where((p) => p.id == promoterId).firstOrNull;
+    final sup = _users.where((u) => u.id == supervisorId).firstOrNull;
+    _evaluations.insert(0, {
       'id': _nextId++,
       'project_id': projectId,
+      'project_name': proj?.name ?? 'Campaign',
       'store_id': storeId,
+      'store_name': store?.storeName ?? 'Store',
       'promoter_id': promoterId,
+      'promoter_name': prom?.name ?? 'Promoter',
       'supervisor_id': supervisorId,
+      'supervisor_name': sup?.name ?? 'Supervisor',
       'visit_date': _fmtDate(DateTime.now()),
+      'grooming_score': grooming,
+      'pitch_score': pitch,
+      'engagement_score': engagement,
+      'punctuality_score': punctuality,
       'overall_rating': double.parse(overall.toStringAsFixed(1)),
       'feedback_notes': feedback,
+      'created_at': DateTime.now().toIso8601String(),
     });
     return true;
+  }
+
+  static List<EvaluationModel> getEvaluationModels({
+    int? projectId,
+    int? storeId,
+    int? supervisorId,
+    String? visitDate,
+  }) {
+    ensureSeeded();
+    return _evaluations
+        .where((e) {
+          if (projectId != null && e['project_id'] != projectId) return false;
+          if (storeId != null && e['store_id'] != storeId) return false;
+          if (supervisorId != null && e['supervisor_id'] != supervisorId) return false;
+          if (visitDate != null && e['visit_date'] != visitDate) return false;
+          return true;
+        })
+        .map(EvaluationModel.fromJson)
+        .toList();
+  }
+
+  static bool markPromoterReached({
+    required int scheduleId,
+    required bool reached,
+    int? reachedBy,
+    String? arrivalNote,
+  }) {
+    ensureSeeded();
+    final idx = _shifts.indexWhere((s) => s['id'] == scheduleId);
+    if (idx == -1) return false;
+    _shifts[idx] = {
+      ..._shifts[idx],
+      'promoter_reached': reached,
+      'reached_at': reached ? DateTime.now().toIso8601String() : null,
+      'reached_by': reached ? reachedBy : null,
+      'arrival_note': arrivalNote,
+    };
+    return true;
+  }
+
+  static List<StoreDailyStatusModel> getStoreDailyStatuses({
+    String? date,
+    int? projectId,
+    int? storeId,
+  }) {
+    ensureSeeded();
+    return _dailyStatuses.values.where((s) {
+      if (date != null && s.shiftDate != date) return false;
+      if (projectId != null && s.projectId != projectId) return false;
+      if (storeId != null && s.storeId != storeId) return false;
+      return true;
+    }).toList();
+  }
+
+  static StoreDailyStatusModel upsertStoreDailyStatus({
+    required int projectId,
+    required int storeId,
+    required String shiftDate,
+    required String status,
+    String? notes,
+    int? updatedBy,
+  }) {
+    ensureSeeded();
+    final norm = status.toUpperCase();
+    final key = '${projectId}_${storeId}_$shiftDate';
+    final existing = _dailyStatuses[key];
+    final updated = StoreDailyStatusModel(
+      id: existing?.id ?? _nextId++,
+      projectId: projectId,
+      storeId: storeId,
+      shiftDate: shiftDate,
+      status: norm,
+      isLive: norm == 'LIVE',
+      notes: notes,
+      updatedBy: updatedBy,
+      updatedAt: DateTime.now().toIso8601String(),
+    );
+    _dailyStatuses[key] = updated;
+    return updated;
+  }
+
+  static ProjectAssignmentStats getProjectAssignmentStats() {
+    ensureSeeded();
+    final storesByProj = <int, Set<int>>{};
+    final promsByProj = <int, Set<int>>{};
+    for (final s in _shifts) {
+      final pId = s['project_id'] as int? ?? 0;
+      if (pId <= 0) continue;
+      final stId = s['store_id'] as int? ?? 0;
+      final prId = s['promoter_id'] as int? ?? 0;
+      if (stId > 0) storesByProj.putIfAbsent(pId, () => <int>{}).add(stId);
+      if (prId > 0) promsByProj.putIfAbsent(pId, () => <int>{}).add(prId);
+    }
+    return ProjectAssignmentStats(
+      storeIdsByProject: storesByProj,
+      promoterIdsByProject: promsByProj,
+    );
+  }
+
+  static List<Map<String, dynamic>> getSupervisorAssignments({
+    required int supervisorId,
+    String? startDate,
+    String? endDate,
+  }) {
+    ensureSeeded();
+    final storeById = {for (final s in _stores) s.id: s};
+    final projById = {for (final p in _projects) p.id: p};
+    final promById = {for (final p in _promoters) p.id: p};
+    final result = _shifts.where((s) {
+      if (s['supervisor_id'] != supervisorId) return false;
+      final d = s['shift_date']?.toString() ?? '';
+      if (startDate != null && d.compareTo(startDate) < 0) return false;
+      if (endDate != null && d.compareTo(endDate) > 0) return false;
+      return true;
+    }).map((s) {
+      final st = storeById[s['store_id']];
+      final pr = projById[s['project_id']];
+      final pm = promById[s['promoter_id']];
+      return {
+        ...s,
+        'stores': st == null
+            ? null
+            : {
+                'id': st.id,
+                'store_name': st.storeName,
+                'retailer': st.retailer,
+                'emirate': st.emirate,
+              },
+        'projects': pr == null
+            ? null
+            : {
+                'id': pr.id,
+                'name': pr.name,
+                'project_code': pr.projectCode,
+                'client_name': pr.clientName,
+              },
+        'promoters': pm == null
+            ? null
+            : {
+                'id': pm.id,
+                'name': pm.name,
+                'phone': pm.phone,
+              },
+      };
+    }).toList();
+    result.sort((a, b) => (a['shift_date']?.toString() ?? '')
+        .compareTo(b['shift_date']?.toString() ?? ''));
+    return result;
+  }
+
+  static List<PromoterReplacementModel> getReplacements({
+    int? projectId,
+    int? storeId,
+    String? phase,
+  }) {
+    ensureSeeded();
+    return _replacements.where((r) {
+      if (projectId != null && r.projectId != projectId) return false;
+      if (storeId != null && r.storeId != storeId) return false;
+      if (phase != null && phase != 'ALL' && r.replacementPhase != phase) return false;
+      return true;
+    }).toList();
+  }
+
+  static PromoterReplacementModel createReplacement({
+    required int projectId,
+    required int storeId,
+    int? oldPromoterId,
+    required String oldPromoterName,
+    int? newPromoterId,
+    required String newPromoterName,
+    required String replacementPhase,
+    required String effectiveDate,
+    String? reason,
+    bool swapFutureShifts = true,
+    bool createBadgePass = false,
+    int? replacedByUserId,
+    String? replacedByName,
+  }) {
+    ensureSeeded();
+    int updatedCount = 0;
+    if (swapFutureShifts && oldPromoterId != null && newPromoterId != null) {
+      for (int i = 0; i < _shifts.length; i++) {
+        final s = _shifts[i];
+        final d = s['shift_date']?.toString() ?? '';
+        if (s['project_id'] == projectId &&
+            s['store_id'] == storeId &&
+            s['promoter_id'] == oldPromoterId &&
+            d.compareTo(effectiveDate) >= 0) {
+          _shifts[i] = {...s, 'promoter_id': newPromoterId};
+          updatedCount++;
+        }
+      }
+    }
+    final store = _stores.where((s) => s.id == storeId).firstOrNull;
+    final proj = _projects.where((p) => p.id == projectId).firstOrNull;
+    int? badgeId;
+    if (createBadgePass) {
+      final b = createBadge(
+        promoterName: newPromoterName,
+        promoterId: newPromoterId,
+        projectId: projectId,
+        storeId: storeId,
+        emirate: store?.emirate ?? 'Dubai',
+        status: 'Pending from Recruitment',
+        submittedBy: replacedByName ?? 'Operations Director',
+        notes: 'Replacement for $oldPromoterName ($effectiveDate).',
+      );
+      badgeId = b.id;
+    }
+    final rec = PromoterReplacementModel(
+      id: _nextId++,
+      projectId: projectId,
+      projectCode: proj?.projectCode,
+      projectName: proj?.name ?? 'Campaign',
+      storeId: storeId,
+      storeName: store?.storeName ?? 'Store',
+      emirate: store?.emirate ?? '',
+      oldPromoterId: oldPromoterId,
+      oldPromoterName: oldPromoterName,
+      newPromoterId: newPromoterId,
+      newPromoterName: newPromoterName,
+      replacementPhase: replacementPhase,
+      effectiveDate: effectiveDate,
+      reason: reason,
+      shiftsUpdatedCount: updatedCount,
+      badgeId: badgeId,
+      replacedByUserId: replacedByUserId,
+      replacedByName: replacedByName ?? 'Operations Director',
+      createdAt: DateTime.now().toIso8601String(),
+    );
+    _replacements.insert(0, rec);
+    return rec;
   }
 
   static Map<String, dynamic> getMatrix({int? projectId, String? emirate, String? chain}) {
@@ -1008,6 +1342,7 @@ class DemoData {
             if (proj != null)
               'projects': {
                 'id': proj.id,
+                'project_code': proj.projectCode,
                 'name': proj.name,
                 'client_name': proj.clientName,
                 'status': proj.status,

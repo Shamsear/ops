@@ -36,6 +36,14 @@ class StatusBadge extends StatelessWidget {
   static String formatStatusLabel(String raw) {
     final s = raw.trim();
     final lower = s.toLowerCase();
+    if (lower.contains('from recruitment') || lower == 'pending from recruitment') {
+      return 'Recruitment docs';
+    }
+    if (lower == 'live') return 'Live';
+    if (lower == 'issue') return 'Issue';
+    if (lower == 'not_started' || lower == 'not started') return 'Not started';
+    if (lower == 'before_start' || lower == 'before start') return 'Before start';
+    if (lower == 'during_project' || lower == 'during project') return 'Mid-project';
     if (lower.contains('ready for collection') || lower == 'documents ready for collection') {
       return 'Docs ready';
     }
@@ -78,6 +86,7 @@ class StatusBadge extends StatelessWidget {
     final s = status.toLowerCase();
     if (s.contains('on duty') ||
         s.contains('active') ||
+        s == 'live' ||
         s.contains('approved') ||
         s.contains('delivered') ||
         s.contains('collected') ||
@@ -89,6 +98,7 @@ class StatusBadge extends StatelessWidget {
         maxWidth: maxWidth,
       );
     } else if (s.contains('pending') ||
+        s.contains('recruitment') ||
         s.contains('due') ||
         s.contains('hr') ||
         s.contains('security')) {
@@ -99,6 +109,7 @@ class StatusBadge extends StatelessWidget {
         maxWidth: maxWidth,
       );
     } else if (s.contains('rejected') ||
+        s == 'issue' ||
         s.contains('alert') ||
         s.contains('absent') ||
         s.contains('off duty') ||

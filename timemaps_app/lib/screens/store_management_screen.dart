@@ -32,29 +32,42 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
   ];
 
   List<StoreModel> _allStores = [];
+  List<ProjectModel> _projects = [];
+  Map<int, Set<int>> _storeIdsByProject = {};
   bool _isLoading = true;
+  bool _silentReloadQueued = false;
   String? _loadError;
   String _searchQuery = '';
   String _selectedEmirate = 'All';
   String _selectedChain = 'All';
+  int _selectedProjectId = 0; // 0 = All projects
   final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    ApiService.storesVersion.addListener(_onExternalDataChanged);
+    ApiService.storesVersion.addListener(_queueSilentReload);
+    ApiService.schedulesVersion.addListener(_queueSilentReload);
+    ApiService.masterDataVersion.addListener(_queueSilentReload);
     _loadStores();
   }
 
   @override
   void dispose() {
-    ApiService.storesVersion.removeListener(_onExternalDataChanged);
+    ApiService.storesVersion.removeListener(_queueSilentReload);
+    ApiService.schedulesVersion.removeListener(_queueSilentReload);
+    ApiService.masterDataVersion.removeListener(_queueSilentReload);
     _searchController.dispose();
     super.dispose();
   }
 
-  void _onExternalDataChanged() {
-    if (mounted) _loadStores(silent: true, forceRefresh: true);
+  void _queueSilentReload() {
+    if (!mounted || _silentReloadQueued) return;
+    _silentReloadQueued = true;
+    Future.microtask(() {
+      _silentReloadQueued = false;
+      if (mounted) _loadStores(silent: true, forceRefresh: true);
+    });
   }
 
   Future<void> _loadStores({bool silent = false, bool forceRefresh = false}) async {
@@ -67,10 +80,20 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
       setState(() => _loadError = null);
     }
     try {
-      final stores = await ApiService.getStores(forceRefresh: forceRefresh);
+      final results = await Future.wait([
+        ApiService.getStores(forceRefresh: forceRefresh),
+        ApiService.getProjects().catchError((_) => _projects),
+        ApiService.getProjectAssignmentStats(),
+      ]);
       if (!mounted) return;
+      final stats = results[2] as ProjectAssignmentStats;
       setState(() {
-        _allStores = stores;
+        _allStores = results[0] as List<StoreModel>;
+        _projects = results[1] as List<ProjectModel>;
+        _storeIdsByProject = stats.storeIdsByProject;
+        if (_selectedProjectId != 0 && !_projects.any((p) => p.id == _selectedProjectId)) {
+          _selectedProjectId = 0;
+        }
         _isLoading = false;
       });
     } on ApiException catch (e) {
@@ -102,7 +125,10 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
 
   List<StoreModel> get _filteredStores {
     final q = _searchQuery.toLowerCase();
+    final projectStores =
+        _selectedProjectId == 0 ? null : (_storeIdsByProject[_selectedProjectId] ?? const <int>{});
     return _allStores.where((s) {
+      if (projectStores != null && !projectStores.contains(s.id)) return false;
       if (_selectedEmirate != 'All' && s.emirate != _selectedEmirate) return false;
       if (_selectedChain != 'All' && (s.chain ?? s.retailer) != _selectedChain) return false;
       if (q.isNotEmpty) {
@@ -128,8 +154,10 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
     super.build(context);
     final t = context.tokens;
     final stores = _filteredStores;
-    final isFiltered =
-        _selectedEmirate != 'All' || _selectedChain != 'All' || _searchQuery.isNotEmpty;
+    final isFiltered = _selectedProjectId != 0 ||
+        _selectedEmirate != 'All' ||
+        _selectedChain != 'All' ||
+        _searchQuery.isNotEmpty;
 
     return AppScreenScaffold(
       title: 'Stores',
@@ -173,6 +201,44 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
               ),
               onChanged: (val) => setState(() => _searchQuery = val.trim()),
             ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 8)),
+        SliverToBoxAdapter(
+          child: Builder(
+            builder: (_) {
+              final nameCounts = <String, int>{};
+              for (final p in _projects) {
+                final k = p.name.trim().toLowerCase();
+                nameCounts[k] = (nameCounts[k] ?? 0) + 1;
+              }
+              return SearchableSelectField<int>.compact(
+                label: 'Project',
+                value: _projects.any((p) => p.id == _selectedProjectId) ? _selectedProjectId : 0,
+                prefixIcon: Icon(Icons.campaign_outlined, size: 17, color: t.textMuted),
+                options: [
+                  const SearchableOption<int>(value: 0, label: 'All projects'),
+                  ..._projects.map((p) {
+                    final isDup = (nameCounts[p.name.trim().toLowerCase()] ?? 0) > 1;
+                    final stCount = _storeIdsByProject[p.id]?.length ?? 0;
+                    final parts = <String>[
+                      if (p.projectCode?.isNotEmpty == true) p.projectCode!
+                      else if (isDup) '#${p.id}',
+                      if (p.clientName.isNotEmpty) p.clientName,
+                      '$stCount store${stCount == 1 ? '' : 's'}',
+                    ];
+                    return SearchableOption<int>(
+                      value: p.id,
+                      label: p.name,
+                      subtitle: parts.join(' · '),
+                    );
+                  }),
+                ],
+                onChanged: (val) {
+                  if (val != null) setState(() => _selectedProjectId = val);
+                },
+              );
+            },
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
@@ -222,8 +288,11 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsetsDirectional.symmetric(vertical: 8, horizontal: 4),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 Text(
                   '${stores.length} of ${_allStores.length} stores',
@@ -233,6 +302,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
                   TextButton(
                     onPressed: () {
                       setState(() {
+                        _selectedProjectId = 0;
                         _selectedEmirate = 'All';
                         _selectedChain = 'All';
                         _searchQuery = '';
@@ -261,6 +331,7 @@ class _StoreManagementScreenState extends State<StoreManagementScreen>
               onAction: () {
                 if (isFiltered) {
                   setState(() {
+                    _selectedProjectId = 0;
                     _selectedEmirate = 'All';
                     _selectedChain = 'All';
                     _searchQuery = '';
